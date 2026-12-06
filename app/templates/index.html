@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поток · {% if user %}@{{ user.login }}{% elif viewer %}Профиль не найден{% else %}Вход{% endif %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Поток</div>
+      {% if viewer %}
+      <nav>
+        {% if not owner %}<a href="/users/{{ viewer }}">Мой профиль</a>{% endif %}
+        <button id="logout" class="quiet">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m5-13 5 5-5 5m5-5H9"/></svg>
+          Выйти
+        </button>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    {% if not viewer %}
+    <section id="auth">
+      <div class="card">
+        <h1 id="auth-title">Вход в аккаунт</h1>
+        <form id="credentials" method="post">
+          <label>Логин
+            <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required
+              minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.\-]{3,64}"
+              title="От 3 до 64 символов. Латинские буквы, цифры, точка, дефис или подчёркивание">
+            <small id="login-hint" hidden>От 3 до 64 символов. Подойдут латинские буквы, цифры, точка, дефис и подчёркивание.</small>
+          </label>
+          <label>Пароль
+            <input id="auth-password" name="password" type="password" required
+              minlength="8" maxlength="128" autocomplete="current-password">
+            <small id="password-hint" hidden>Не меньше 8 символов.</small>
+          </label>
+          <p id="auth-error" role="alert"></p>
+          <button class="primary" id="submit-auth">Войти</button>
+        </form>
+        <div class="switch"><span id="question">Нет аккаунта?</span>
+          <button id="switch" class="link">Зарегистрироваться</button>
+        </div>
+      </div>
+    </section>
+    {% elif not user %}
+    <section class="card">
+      <h1>Пользователь не найден</h1>
+      <p>Проверьте логин в адресе страницы.</p>
+    </section>
+    {% else %}
+    {% set full_name = (user.name ~ ' ' ~ user.last_name).strip() %}
+    {% set display_name = full_name or user.login %}
+    <section>
+      <h1>{{ 'Мой профиль' if owner else 'Профиль пользователя' }}</h1>
+      <div class="layout">
+        <aside class="card">
+          <div class="cover"></div>
+          <div class="avatar">
+            <span id="initials">{% for word in display_name.split()[:2] %}{{ word[0]|upper }}{% endfor %}</span>
+            <img id="picture" alt="Фото профиля"
+              {% if user.avatar_url %}src="/api/v1/users/{{ user.login }}/avatar"{% else %}hidden{% endif %}>
+          </div>
+          <h2 id="display-name">{{ display_name }}</h2>
+          <p id="handle">{% if full_name %}@{{ user.login }}{% endif %}</p>
+          {% if owner %}
+          <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <button id="upload" class="secondary">{{ 'Изменить фото' if user.avatar_url else 'Загрузить фото' }}</button>
+          <button id="remove" class="link danger" {% if not user.avatar_url %}hidden{% endif %}>Удалить фото</button>
+          <small>JPG, PNG или WebP · до 5 МБ</small>
+          {% endif %}
+          <p id="photo-status" role="status"></p>
+        </aside>
+        {% if owner %}
+        <div class="details">
+          <form class="card" id="profile" method="post">
+            <h2>Личные данные</h2>
+            <div class="name-row">
+              <label>Имя
+                <input name="name" value="{{ user.name }}" autocomplete="given-name" maxlength="80">
+              </label>
+              <label>Фамилия
+                <input name="last_name" value="{{ user.last_name }}" autocomplete="family-name" maxlength="80">
+              </label>
+            </div>
+            <label>Должность
+              <input name="position" value="{{ user.position }}" autocomplete="organization-title" maxlength="80">
+            </label>
+            <label>Команда
+              <input name="team" value="{{ user.team }}" autocomplete="organization" maxlength="80">
+            </label>
+            <div class="actions">
+              <button class="primary" id="save">Сохранить изменения</button>
+              <p id="profile-status" role="status"></p>
+            </div>
+          </form>
+          <details class="card" id="security">
+            <summary>Сменить пароль</summary>
+            <form id="password" method="post">
+              <label>Текущий пароль
+                <input name="current_password" type="password" autocomplete="current-password"
+                  required minlength="8" maxlength="128">
+              </label>
+              <label>Новый пароль
+                <input name="new_password" type="password" autocomplete="new-password"
+                  required minlength="8" maxlength="128">
+              </label>
+              <p>После смены пароля войдите заново на всех устройствах.</p>
+              <p id="password-error" role="alert"></p>
+              <button class="primary" id="change">Сменить пароль</button>
+            </form>
+          </details>
+        </div>
+        {% else %}
+        <dl class="card user-info">
+          <dt>Должность</dt>
+          <dd>{{ user.position or 'Не указана' }}</dd>
+          <dt>Команда</dt>
+          <dd>{{ user.team or 'Не указана' }}</dd>
+        </dl>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    <p id="notice" role="status"></p>
+    <noscript>Для входа и редактирования профиля включите JavaScript.</noscript>
+  </main>
+</body>
+</html>

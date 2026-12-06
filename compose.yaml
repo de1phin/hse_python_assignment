@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_PATH: /data/db/app.sqlite3
+      MEDIA_ROOT: /data/media
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - db:/data/db
+      - media:/data/media
+
+volumes:
+  db:
+  media:
