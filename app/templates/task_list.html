@@ -1,0 +1,37 @@
+{% from "directory.html" import person %}
+{% from "task_fields.html" import timestamp, badges %}
+<div id="task-results" data-total="{{ result.total }}">
+  <div class="listing">
+    <table class="tasks">
+      <thead>
+        <tr>
+          <th>Задача</th><th>Статус</th><th>Исполнитель</th>
+          <th>{{ 'Создана' if filters.sort == 'created_at' else 'Обновлена' }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in result.items %}
+        <tr>
+          <td>
+            <a class="task-link" href="/tasks/{{ item.key }}">
+              <span>{{ item.key }}</span>{{ item.title }}
+            </a>
+            {% if item.tags %}{{ badges(item.tags) }}{% endif %}
+          </td>
+          <td><span class="status {{ item.status }}">{{ statuses[item.status] }}</span></td>
+          <td>{% if item.assignee %}{{ person(item.assignee) }}{% else %}<p>Не указан</p>{% endif %}</td>
+          <td>{{ timestamp(item[filters.sort]) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not result.items %}<p class="empty">Задач не найдено</p>{% endif %}
+  </div>
+  {% if result.page > 1 or result.total > result.page_size %}
+  <nav class="pagination" aria-label="Страницы">
+    {% if result.page > 1 %}<a href="?{{ request.url.include_query_params(page=result.page - 1).query }}">← Назад</a>{% endif %}
+    <span>Страница {{ result.page }}</span>
+    {% if result.page * result.page_size < result.total %}<a href="?{{ request.url.include_query_params(page=result.page + 1).query }}">Вперёд →</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>

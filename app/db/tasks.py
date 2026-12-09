@@ -1,0 +1,244 @@
+from datetime import UTC, datetime
+
+from sqlalchemy import String, cast, func, or_, select, text, update
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
+
+from app.db.directory import public_profile
+from app.db.models import Comment, Queue, Task, TaskTag, User
+from app.task_schemas import (
+    CommentInfo,
+    TaskCreate,
+    TaskEdit,
+    TaskFilters,
+    TaskInfo,
+    TaskPage,
+    TaskSummary,
+)
+
+
+class TaskNotFound(Exception):
+    pass
+
+
+class InvalidReference(Exception):
+    pass
+
+
+def utc_naive(value: datetime) -> datetime:
+    # SQLite не хранит часовой пояс. Все даты в базе ведём в UTC.
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def task_query():
+    return (
+        select(Task)
+        .join(Task.queue)
+        .options(
+            contains_eager(Task.queue),
+            joinedload(Task.author).defer(User.password_hash),
+            joinedload(Task.assignee).defer(User.password_hash),
+            selectinload(Task.tags),
+        )
+    )
+
+
+def summary(task: Task) -> TaskSummary:
+    return TaskSummary(
+        id=task.id,
+        key=f"{task.queue.name}-{task.number}",
+        queue_id=task.queue_id,
+        title=task.title,
+        author=public_profile(task.author),
+        assignee=public_profile(task.assignee) if task.assignee else None,
+        status=task.status,
+        tags=[item.tag for item in task.tags],
+        created_at=task.created_at.replace(tzinfo=UTC),
+        updated_at=task.updated_at.replace(tzinfo=UTC),
+    )
+
+
+def details(task: Task) -> TaskInfo:
+    return TaskInfo(**summary(task).model_dump(), description=task.description)
+
+
+def conditions(filters: TaskFilters):
+    query = filters.q.strip().casefold()
+    if query:
+        key = Queue.name + "-" + cast(Task.number, String)
+        yield or_(
+            func.casefold(Task.title).contains(query, autoescape=True),
+            func.casefold(key).contains(query, autoescape=True),
+        )
+    if filters.queue_id:
+        yield Task.queue_id.in_(filters.queue_id)
+    if filters.author_id:
+        yield Task.author_id.in_(filters.author_id)
+    if filters.status:
+        yield Task.status.in_(filters.status)
+    if filters.assignee_id:
+        assigned = Task.assignee_id.in_([v for v in filters.assignee_id if v != "none"])
+        if "none" in filters.assignee_id:
+            assigned = or_(assigned, Task.assignee_id.is_(None))
+        yield assigned
+    if filters.tag:
+        # Несколько совпавших тегов не должны дублировать задачу.
+        yield Task.tags.any(TaskTag.tag.in_(filters.tag))
+    date = getattr(Task, filters.sort)
+    if filters.since:
+        yield date >= utc_naive(filters.since)
+    if filters.until:
+        yield date < utc_naive(filters.until)
+
+
+async def find_task(db: AsyncSession, ref: str) -> Task:
+    query = task_query()
+    if ref.isascii() and ref.isdigit() and len(ref) <= 18:
+        query = query.where(Task.id == int(ref))
+    else:
+        prefix, _, number = ref.upper().partition("-")
+        if not number.isascii() or not number.isdigit() or len(number) > 18:
+            raise TaskNotFound
+        query = query.where(Queue.name == prefix, Task.number == int(number))
+    task = await db.scalar(query)
+    if task is None:
+        raise TaskNotFound
+    return task
+
+
+async def validate_assignee(db: AsyncSession, user_id: int | None) -> None:
+    if user_id is not None and not await db.scalar(
+        select(User.id).where(User.id == user_id)
+    ):
+        raise InvalidReference("Исполнитель не найден.")
+
+
+class TaskStore:
+    def __init__(self, engine: AsyncEngine):
+        self.sessions = async_sessionmaker(engine)
+
+    async def tags(self) -> list[str]:
+        async with self.sessions() as db:
+            return list(
+                await db.scalars(select(TaskTag.tag).distinct().order_by(TaskTag.tag))
+            )
+
+    async def list_tasks(self, filters: TaskFilters) -> TaskPage:
+        where = list(conditions(filters))
+        date = getattr(Task, filters.sort)
+        order = (
+            (date, Task.id)
+            if filters.direction == "asc"
+            else (date.desc(), Task.id.desc())
+        )
+        count = select(func.count()).select_from(Task).join(Task.queue).where(*where)
+        query = (
+            task_query()
+            .options(defer(Task.description))
+            .where(*where)
+            .order_by(*order)
+            .offset((filters.page - 1) * filters.page_size)
+            .limit(filters.page_size)
+        )
+        async with self.sessions() as db:
+            total = await db.scalar(count)
+            items = [summary(task) for task in await db.scalars(query)]
+            return TaskPage(
+                items=items, total=total, page=filters.page, page_size=filters.page_size
+            )
+
+    async def get(self, ref: str) -> TaskInfo:
+        async with self.sessions() as db:
+            return details(await find_task(db, ref))
+
+    async def create(self, data: TaskCreate, author_id: int) -> TaskInfo:
+        async with self.sessions.begin() as db:
+            # Выдача номера и создание задачи откатываются вместе.
+            number = await db.scalar(
+                update(Queue)
+                .where(Queue.id == data.queue_id)
+                .values(last_number=Queue.last_number + 1)
+                .returning(Queue.last_number)
+            )
+            if number is None:
+                raise InvalidReference("Очередь не найдена.")
+            await validate_assignee(db, data.assignee_id)
+            now = utc_naive(datetime.now(UTC))
+            task = Task(
+                queue_id=data.queue_id,
+                number=number,
+                author_id=author_id,
+                assignee_id=data.assignee_id,
+                title=data.title,
+                description=data.description,
+                status="backlog",
+                tags=[TaskTag(tag=tag) for tag in data.tags],
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(task)
+            await db.flush()
+            return details(await find_task(db, str(task.id)))
+
+    async def edit(self, ref: str, data: TaskEdit) -> TaskInfo:
+        async with self.sessions.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            task = await find_task(db, ref)
+            changes = data.model_dump(exclude_unset=True)
+            if "assignee_id" in changes:
+                await validate_assignee(db, data.assignee_id)
+            changed = False
+            if "tags" in changes:
+                tags = changes.pop("tags")
+                if tags != [item.tag for item in task.tags]:
+                    task.tags = [TaskTag(tag=tag) for tag in tags]
+                    changed = True
+            for field, value in changes.items():
+                if getattr(task, field) != value:
+                    setattr(task, field, value)
+                    changed = True
+            if changed:
+                task.updated_at = utc_naive(datetime.now(UTC))
+                await db.flush()
+                db.expire(task)
+                task = await find_task(db, ref)
+            return details(task)
+
+    async def comments(self, task_id: int) -> list[CommentInfo]:
+        query = (
+            select(Comment)
+            .options(joinedload(Comment.author).defer(User.password_hash))
+            .where(Comment.task_id == task_id)
+            .order_by(Comment.created_at, Comment.id)
+        )
+        async with self.sessions() as db:
+            return [
+                CommentInfo(
+                    id=row.id,
+                    author=public_profile(row.author),
+                    body=row.body,
+                    created_at=row.created_at.replace(tzinfo=UTC),
+                )
+                for row in await db.scalars(query)
+            ]
+
+    async def comment(self, ref: str, body: str, author_id: int) -> CommentInfo:
+        async with self.sessions.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            task = await find_task(db, ref)
+            now = datetime.now(UTC)
+            task.updated_at = utc_naive(now)
+            row = Comment(
+                task_id=task.id,
+                body=body,
+                author_id=author_id,
+                created_at=task.updated_at,
+            )
+            db.add(row)
+            await db.flush()
+            return CommentInfo(
+                id=row.id,
+                body=body,
+                author=public_profile(await db.get(User, author_id)),
+                created_at=now,
+            )

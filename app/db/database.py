@@ -22,6 +22,8 @@ def connect(path: Path) -> AsyncEngine:
 
     @event.listens_for(engine.sync_engine, "connect")
     def enable_constraints(connection, _record):
+        # Встроенный lower() в SQLite не меняет регистр кириллицы.
+        connection.create_function("casefold", 1, str.casefold, deterministic=True)
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()

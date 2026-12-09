@@ -11,13 +11,19 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import OperationalError
 
 from app.api.accounts import Current, current_user, find_user, profile, router
+from app.api.directory import router as directory_router
+from app.api.tasks import Filters
+from app.api.tasks import router as task_router
 from app.config import Settings
 from app.db.accounts import SqlAccounts
 from app.db.database import connect, migrate
+from app.db.directory import Directory
+from app.db.tasks import InvalidReference, TaskNotFound, TaskStore
 from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
 from app.services.ports import FileStorage, LoginTaken, StorageError, Unauthorized
 from app.storage.local import LocalStorage
+from app.task_schemas import STATUSES
 
 WEB = Path(__file__).parent / "web"
 templates = Jinja2Templates(directory=WEB.parent / "templates")
@@ -46,6 +52,8 @@ def create_app(
         accounts = SqlAccounts(engine)
         app.state.secure_cookie = settings.secure_cookie
         app.state.accounts = accounts
+        app.state.directory = Directory(engine)
+        app.state.tasks = TaskStore(engine)
         app.state.auth = AccountService(accounts)
         app.state.avatars = AvatarService(accounts, files)
         worker = asyncio.create_task(cleanup_loop(app.state.avatars))
@@ -59,6 +67,8 @@ def create_app(
 
     app = FastAPI(title="Поток", lifespan=lifespan)
     app.include_router(router)
+    app.include_router(directory_router)
+    app.include_router(task_router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -70,6 +80,67 @@ def create_app(
                 request=request, name="index.html", context={}
             )
         return RedirectResponse(f"/users/{viewer.login}", status_code=303)
+
+    @app.get("/users", include_in_schema=False)
+    async def users_page(request: Request, viewer: Current):
+        return templates.TemplateResponse(
+            request=request,
+            name="users.html",
+            context={
+                "viewer": viewer.login,
+                "users": await app.state.directory.users(),
+            },
+        )
+
+    @app.get("/queues", include_in_schema=False)
+    async def queues_page(request: Request, viewer: Current):
+        return templates.TemplateResponse(
+            request=request,
+            name="queues.html",
+            context={
+                "viewer": viewer.login,
+                "queues": await app.state.directory.queues(),
+            },
+        )
+
+    @app.get("/tasks", include_in_schema=False)
+    async def tasks_page(request: Request, viewer: Current, filters: Filters):
+        context = {
+            "viewer": viewer.login,
+            "filters": filters,
+            "statuses": STATUSES,
+            "result": await app.state.tasks.list_tasks(filters),
+        }
+        if request.headers.get("X-Task-List"):
+            return templates.TemplateResponse(
+                request=request, name="task_list.html", context=context
+            )
+        context.update(
+            users=await app.state.directory.users(),
+            queues=await app.state.directory.queues(),
+            tags=await app.state.tasks.tags(),
+        )
+        return templates.TemplateResponse(
+            request=request, name="tasks.html", context=context
+        )
+
+    @app.get("/tasks/{ref}", include_in_schema=False)
+    async def task_page(ref: str, request: Request, viewer: Current):
+        context = {"viewer": viewer.login, "statuses": STATUSES}
+        try:
+            task = await app.state.tasks.get(ref)
+        except TaskNotFound:
+            return templates.TemplateResponse(
+                request=request, name="task.html", context=context, status_code=404
+            )
+        context.update(
+            task=task,
+            users=await app.state.directory.users(),
+            comments=await app.state.tasks.comments(task.id),
+        )
+        return templates.TemplateResponse(
+            request=request, name="task.html", context=context
+        )
 
     @app.get("/users/{login}", include_in_schema=False)
     async def user_page(login: str, request: Request, viewer: Current):
@@ -98,7 +169,12 @@ def create_app(
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        page = request.url.path == "/" or request.url.path.startswith("/users/")
+        page = request.url.path in {
+            "/",
+            "/users",
+            "/queues",
+            "/tasks",
+        } or request.url.path.startswith(("/users/", "/tasks/"))
         if page or request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "private, no-store"
         if page:
@@ -121,12 +197,20 @@ def create_app(
 
     @app.exception_handler(Unauthorized)
     async def unauthorized(request, _exc):
-        if request.url.path.startswith("/users/"):
+        if not request.url.path.startswith("/api/"):
             return RedirectResponse("/", status_code=303)
         detail = "Войдите в аккаунт."
         if request.url.path.endswith("/auth/login"):
             detail = "Неверный логин или пароль."
         return JSONResponse({"detail": detail}, status_code=401)
+
+    @app.exception_handler(TaskNotFound)
+    async def task_not_found(_request, _exc):
+        return JSONResponse({"detail": "Задача не найдена."}, status_code=404)
+
+    @app.exception_handler(InvalidReference)
+    async def unknown_reference(_request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
 
     @app.exception_handler(LoginTaken)
     async def duplicate(_request, _exc):

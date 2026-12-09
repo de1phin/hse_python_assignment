@@ -1,0 +1,67 @@
+{% macro timestamp(value) -%}
+<time datetime="{{ value.isoformat() }}">{{ value.strftime('%d.%m.%Y, %H:%M') }} UTC</time>
+{%- endmacro %}
+
+{% macro badges(tags) %}
+  <div class="tags">{% for tag in tags %}<span>{{ tag }}</span>{% endfor %}</div>
+{% endmacro %}
+
+{% macro edit(field, label) %}
+  <button class="quiet pencil" data-open="{{ field }}-dialog" aria-label="Изменить {{ label }}" title="Изменить {{ label }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></svg>
+  </button>
+{% endmacro %}
+
+{% macro editor(field, title, submit="Сохранить") %}
+<dialog class="editor" id="{{ field }}-dialog" aria-labelledby="{{ field }}-heading">
+  <form method="post">
+    <div class="dialog-header">
+      <h2 id="{{ field }}-heading">{{ title }}</h2>
+      <button type="button" class="quiet" data-close aria-label="Закрыть">✕</button>
+    </div>
+    {{ caller() }}
+    <p id="{{ field }}-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Отмена</button>
+      <button class="primary" id="{{ field }}-submit">{{ submit }}</button>
+    </div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro title_input(value="") %}
+<label>Название
+  <input name="title" value="{{ value }}" required maxlength="200" pattern=".*\S.*" placeholder="Что нужно сделать?">
+</label>
+{% endmacro %}
+
+{% macro description_input(value="", rows=3) %}
+<label>Описание
+  <textarea name="description" rows="{{ rows }}" maxlength="20000" placeholder="Добавьте подробности">{{ '\n' }}{{ value }}</textarea>
+</label>
+{% endmacro %}
+
+{% macro tags_input(tags=[]) %}
+<label>Теги
+  <input name="tags" value="{{ tags|join(' ') }}" placeholder="web ui-2" spellcheck="false" autocomplete="off">
+  <small>Через пробел или запятую. От 2 до 10 символов — a–z, 0–9, дефис и подчёркивание.</small>
+</label>
+{% endmacro %}
+
+{% macro assignee_input(users, selected=none) %}
+<div class="picker">
+  <label>Исполнитель
+    <input type="search" id="assignee" placeholder="Не указан" autocomplete="off" spellcheck="false"
+      value="{{ selected.login if selected else '' }}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suggestions">
+  </label>
+  <div id="suggestions" role="listbox" hidden>
+    {% for user in users %}
+    <button type="button" role="option" id="user-{{ user.id }}" data-id="{{ user.id }}" data-login="{{ user.login }}"
+      data-name="{{ (user.name ~ ' ' ~ user.last_name).strip() }}" tabindex="-1" hidden>
+      {{ user.name }} {{ user.last_name }} <span>@{{ user.login }}</span>
+    </button>
+    {% endfor %}
+    <p hidden>Никого не нашли</p>
+  </div>
+</div>
+{% endmacro %}

@@ -1,0 +1,23 @@
+{% macro person(user, show_login=false) %}
+  {% set full_name = (user.name ~ ' ' ~ user.last_name).strip() %}
+  {% set display = full_name or user.login %}
+  <a href="/users/{{ user.login }}" class="person" title="{{ display }} · @{{ user.login }}">
+    <span class="mini-avatar" aria-hidden="true">
+      {% for word in display.split()[:2] %}{{ word[0]|upper }}{% endfor %}
+      {% if user.avatar_url %}<img src="{{ user.avatar_url }}" alt="" loading="lazy">{% endif %}
+    </span>
+    <span class="person-label">
+      <span>{{ display }}</span>
+      {% if show_login and full_name %}<small>@{{ user.login }}</small>{% endif %}
+    </span>
+  </a>
+{% endmacro %}
+
+{% macro search(placeholder, hint) %}
+  <label class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
+    </svg>
+    <input type="search" id="search" placeholder="{{ placeholder }}" aria-label="{{ hint }}" title="{{ hint }}">
+  </label>
+{% endmacro %}

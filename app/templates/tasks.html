@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "task_fields.html" import editor, title_input, description_input, tags_input, assignee_input %}
+{% block title %}Задачи{% endblock %}
+{% macro option(field, value, label) %}
+<label><input type="checkbox" name="{{ field }}" value="{{ value }}" {% if value in filters[field] %}checked{% endif %}>{{ label }}</label>
+{% endmacro %}
+{% macro people(field, label) %}
+<fieldset>
+  <legend>{{ label }}</legend>
+  <div>
+    {% if field == 'assignee_id' %}{{ option(field, 'none', 'Не указан') }}{% endif %}
+    {% for user in users %}
+      {{ option(field, user.id, (user.name ~ ' ' ~ user.last_name).strip() ~ ' @' ~ user.login) }}
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+{% block content %}
+<section class="directory">
+  <h1>Задачи <span class="count" id="total" aria-live="polite">{{ result.total }}</span></h1>
+  <div class="toolbar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+      <input type="search" id="task-search" value="{{ filters.q }}" placeholder="Поиск по названию или ключу" aria-label="Поиск по названию или ключу">
+    </label>
+    <button id="filters" class="secondary" data-open="filter-dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>
+      Фильтры
+    </button>
+    <button id="new-task" class="primary" data-open="create-dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+      Создать задачу
+    </button>
+  </div>
+  <div class="sort-bar">
+    <div id="active-filters"></div>
+    <div class="sort">
+      <select id="sort" aria-label="Сортировать">
+        <option value="created_at">По дате создания</option>
+        <option value="updated_at" {% if filters.sort == 'updated_at' %}selected{% endif %}>По дате обновления</option>
+      </select>
+      {% set direction = 'По возрастанию' if filters.direction == 'asc' else 'По убыванию' %}
+      <button type="button" class="quiet" id="direction" data-value="{{ filters.direction }}" title="{{ direction }}" aria-label="{{ direction }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m-7-7 7 7 7-7"/></svg>
+      </button>
+    </div>
+  </div>
+  <p id="list-error" role="alert"></p>
+  {% include "task_list.html" %}
+</section>
+<dialog id="filter-dialog" aria-labelledby="filter-heading">
+  <form id="filter-form">
+    <div class="dialog-header">
+      <h2 id="filter-heading">Фильтры</h2>
+      <button type="button" class="quiet" data-close aria-label="Закрыть">✕</button>
+    </div>
+    <div class="filter-grid">
+      <fieldset>
+        <legend>Очередь</legend>
+        <div>
+          {% for queue in queues %}{{ option('queue_id', queue.id, queue.name) }}
+          {% else %}<p>Нет очередей</p>{% endfor %}
+        </div>
+      </fieldset>
+      {{ people('author_id', 'Автор') }}
+      {{ people('assignee_id', 'Исполнитель') }}
+      <fieldset>
+        <legend>Теги</legend>
+        <div>
+          {% for tag in tags %}{{ option('tag', tag, tag) }}{% else %}<p>Нет тегов</p>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Статус</legend>
+        <div>{% for key, label in statuses.items() %}{{ option('status', key, label) }}{% endfor %}</div>
+      </fieldset>
+      <fieldset>
+        <legend>{{ 'Дата создания' if filters.sort == 'created_at' else 'Дата обновления' }}</legend>
+        <label>С<input type="date" id="since"></label>
+        <label>По<input type="date" id="until"></label>
+      </fieldset>
+    </div>
+    <div class="actions">
+      <button type="button" class="quiet" id="reset-filters">Сбросить</button>
+      <button class="primary">Применить</button>
+    </div>
+  </form>
+</dialog>
+{% if queues %}
+{% call editor('create', 'Новая задача', 'Создать') %}
+  <label>Очередь
+    <select name="queue_id" required>
+      <option value="">Выберите очередь</option>
+      {% for queue in queues %}
+      <option value="{{ queue.id }}" {% if filters.queue_id == [queue.id] %}selected{% endif %}>{{ queue.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {{ title_input() }}
+  {{ description_input() }}
+  {{ assignee_input(users) }}
+  {{ tags_input() }}
+{% endcall %}
+{% else %}
+<dialog id="create-dialog">
+  <div class="dialog-header">
+    <h2>Новая задача</h2>
+    <button class="quiet" data-close aria-label="Закрыть">✕</button>
+  </div>
+  <p>Сначала <a href="/queues">создайте очередь</a> для задач.</p>
+</dialog>
+{% endif %}
+{% endblock %}

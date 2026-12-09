@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "directory.html" import person, search %}
+{% block title %}Пользователи{% endblock %}
+{% block content %}
+<section class="directory">
+  <h1>Пользователи <span class="count" id="count">{{ users|length }}</span></h1>
+  <div class="toolbar">
+    {{ search('Поиск людей', 'Поиск по имени, логину, должности или команде') }}
+  </div>
+  <div class="listing">
+    <table class="people">
+      <thead>
+        <tr><th>Пользователь</th><th>Должность</th><th>Команда</th></tr>
+      </thead>
+      <tbody>
+        {% for member in users %}
+        <tr data-login="{{ member.login }}">
+          <td>{{ person(member, true) }}</td>
+          <td class="clip" title="{{ member.position }}">{{ member.position or '—' }}</td>
+          <td class="clip" title="{{ member.team }}">{{ member.team or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="empty" id="empty" role="status" hidden>Пользователи не найдены</p>
+  </div>
+</section>
+{% endblock %}

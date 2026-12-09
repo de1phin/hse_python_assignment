@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поток · {% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+  {% if request.url.path.startswith('/tasks') %}
+  <link rel="stylesheet" href="/static/tasks.css">
+  <script src="/static/tasks.js" defer></script>
+  {% endif %}
+</head>
+<body{% if viewer %} class="signed-in"{% endif %}>
+  <header>
+    <div class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Поток</div>
+      {% if viewer %}
+      <nav class="account-nav" aria-label="Аккаунт">
+        {% if not owner %}<a href="/users/{{ viewer }}">Мой профиль</a>{% endif %}
+        <button id="logout" class="quiet">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m5-13 5 5-5 5m5-5H9"/></svg>
+          Выйти
+        </button>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+  {% if viewer %}
+  <nav class="sidebar" aria-label="Разделы">
+    <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="9" cy="8" r="3.5"/>
+        <path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.8a3.5 3.5 0 0 1 0 6.5M18 14.5a5 5 0 0 1 3.5 4.8v.7"/>
+      </svg>
+      Пользователи
+    </a>
+    <a href="/queues" {% if request.url.path == '/queues' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+      </svg>
+      Очереди
+    </a>
+    <a href="/tasks" {% if request.url.path.startswith('/tasks') %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3.5 3.5L17 9"/>
+      </svg>
+      Задачи
+    </a>
+  </nav>
+  {% endif %}
+  <main>
+    {% block content %}{% endblock %}
+    <p id="notice" role="status"></p>
+    <noscript>Для входа и редактирования профиля включите JavaScript.</noscript>
+  </main>
+</body>
+</html>

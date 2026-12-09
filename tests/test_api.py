@@ -6,30 +6,18 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.api.accounts import COOKIE
-from app.config import Settings
 from app.main import create_app
 from app.services.avatars import MAX_BYTES
 from app.services.ports import StorageError
 from app.storage.local import LocalStorage
 
 AUTH = "/api/v1/auth"
+QUEUES = "/api/v1/queues"
+USERS = "/api/v1/users"
 ME = "/api/v1/me"
 PHOTO = ME + "/avatar"
 HEADERS = {"Origin": "http://testserver"}
 PASSWORD = "test password 42"
-
-
-@pytest.fixture
-def settings(tmp_path):
-    return Settings(
-        database_path=tmp_path / "db.sqlite3", media_root=tmp_path / "files"
-    )
-
-
-@pytest.fixture
-def client(settings):
-    with TestClient(create_app(settings), headers=HEADERS) as http:
-        yield http
 
 
 def create_user(http, login="alice"):
@@ -250,3 +238,68 @@ def test_user_page_owner_and_viewer(client):
     assert client.get("/api/v1/users/bob/avatar").status_code == 404
     assert client.get("/users/missing").status_code == 404
     assert client.get("/api/v1/users/missing/avatar").status_code == 404
+
+
+def test_directory_requires_login(client):
+    for path in ("/queues", "/users"):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+    assert client.get(USERS).status_code == 401
+    assert client.get(QUEUES).status_code == 401
+    assert client.post(QUEUES, json={"name": "ABC"}).status_code == 401
+
+
+def test_queue_validation(client):
+    alice = create_user(client)
+    assert client.get(QUEUES).json() == []
+    for name in ("", "ab", "A" * 17, "A1B", "АБВ", "aßb", "A-B", " WEB", "W E B"):
+        assert client.post(QUEUES, json={"name": name}).status_code == 422
+
+    for invalid in ({"description": "я" * 256}, {"author_id": 2}, {"author": alice}):
+        assert client.post(QUEUES, json={"name": "WEB", **invalid}).status_code == 422
+
+    fields = {"name": "wEb", "description": "я" * 255}
+    response = client.post(QUEUES, json=fields)
+    assert response.status_code == 201
+    queue = response.json()
+    assert queue["name"] == "WEB" and queue["description"] == fields["description"]
+    assert queue["author"] == alice
+    assert client.post(QUEUES, json={"name": "WEB"}).status_code == 409
+    assert client.post(QUEUES, json={"name": "a" * 16}).status_code == 201
+    saved = client.get(QUEUES).json()
+    assert [item["name"] for item in saved] == ["A" * 16, "WEB"]
+    assert saved[0]["description"] == ""
+
+
+def test_queue_author_and_directory(settings):
+    with TestClient(create_app(settings), headers=HEADERS) as http:
+        create_user(http)
+        description = "<b>Тест</b>"
+        http.post(
+            QUEUES, json={"name": "web", "description": description}
+        ).raise_for_status()
+        http.patch(ME, json={"name": "Анна", "last_name": "Иванова"}).raise_for_status()
+        http.put(PHOTO, content=picture()).raise_for_status()
+
+    with TestClient(create_app(settings), headers=HEADERS) as http:
+        create_user(http, "bob")
+        assert http.post(QUEUES, json={"name": "Web"}).status_code == 409
+        users = http.get(USERS).json()
+        assert [user["login"] for user in users] == ["alice", "bob"]
+        assert all("password_hash" not in u and "avatar_key" not in u for u in users)
+        assert http.get(QUEUES).json()[0]["author"] == users[0]
+        assert users[0]["avatar_url"] == "/api/v1/users/alice/avatar"
+        assert http.get(users[0]["avatar_url"]).status_code == 200
+        for path in ("/users", "/queues", "/users/bob"):
+            page = http.get(path)
+            assert page.status_code == 200
+            assert 'href="/users"' in page.text and 'href="/queues"' in page.text
+            assert "no-store" in page.headers["cache-control"]
+        for path in ("/users", "/queues"):
+            html = http.get(path).text
+            assert 'href="/users/alice"' in html
+            assert 'src="/api/v1/users/alice/avatar"' in html
+            assert "Анна Иванова" in html
+        html = http.get("/queues").text
+        assert "&lt;b&gt;Тест&lt;/b&gt;" in html and description not in html

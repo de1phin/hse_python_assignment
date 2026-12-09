@@ -42,3 +42,16 @@ class Profile(BaseModel):
     position: str
     team: str
     avatar_url: str | None
+
+
+class QueueCreate(Input):
+    # Название очереди служит префиксом ключей задач.
+    name: Annotated[str, StringConstraints(pattern=r"^[A-Za-z]{3,16}$", to_upper=True)]
+    description: str = Field(default="", max_length=255)
+
+
+class QueueInfo(BaseModel):
+    id: int
+    name: str
+    description: str
+    author: Profile

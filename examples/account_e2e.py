@@ -1,5 +1,7 @@
-"""Запускайте на тестовом стенде. Скрипт создаёт аккаунт."""
+"""Запускайте на тестовом стенде. Скрипт создаёт аккаунт, очередь и задачу."""
 
+import secrets
+import string
 import sys
 from io import BytesIO
 from uuid import uuid4
@@ -31,12 +33,31 @@ with httpx.Client(base_url=url + "/api/v1/", timeout=15) as http:
     http.post("auth/refresh").raise_for_status()
     http.patch("me", json=profile).raise_for_status()
     http.put("me/avatar", content=photo.getvalue()).raise_for_status()
+    prefix = "".join(secrets.choice(string.ascii_lowercase) for _ in range(10))
+    created = http.post("queues", json={"name": prefix, "description": "Проверка"})
+    assert created.raise_for_status().json()["name"] == prefix.upper()
     http.post("auth/logout").raise_for_status()
     assert http.get("me").status_code == 401
     http.post("auth/login", json=credentials).raise_for_status()
     saved = http.get("me").raise_for_status().json()
     assert all(saved[key] == value for key, value in profile.items())
     assert http.get("me/avatar").raise_for_status().content.startswith(b"\x89PNG")
+    users = http.get("users").raise_for_status().json()
+    assert saved["login"] in {user["login"] for user in users}
+    queues = http.get("queues").raise_for_status().json()
+    queue = next(item for item in queues if item["name"] == prefix.upper())
+    assert queue["author"]["login"] == saved["login"]
+    assert prefix.upper() in http.get(url + "/queues").raise_for_status().text
+    data = {"queue_id": queue["id"], "title": "Проверка задач", "tags": ["test"]}
+    task = http.post("tasks", json=data).raise_for_status().json()
+    assert task["key"] == prefix.upper() + "-1"
+    path = "tasks/" + task["key"]
+    http.patch(path, json={"assignee_id": saved["id"]}).raise_for_status()
+    http.post(path + "/comments", json={"body": "Взяла задачу"}).raise_for_status()
+    assert "Взяла задачу" in http.get(url + "/" + path).raise_for_status().text
+    assert (
+        task["key"] in http.get(url + "/tasks?q=" + task["key"]).raise_for_status().text
+    )
     avatar = "users/" + credentials["login"] + "/avatar"
     assert http.get(avatar).raise_for_status().content == http.get("me/avatar").content
     http.delete("me/avatar").raise_for_status()

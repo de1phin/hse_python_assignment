@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "directory.html" import person %}
+{% from "task_fields.html" import edit, editor, title_input, description_input, tags_input, assignee_input, timestamp, badges %}
+{% block title %}{{ task.key if task else 'Задача не найдена' }}{% endblock %}
+{% block content %}
+{% if not task %}
+<h1>Задача не найдена</h1>
+<a href="/tasks">К списку задач</a>
+{% else %}
+<div id="task" data-key="{{ task.key }}">
+  <div class="task-heading">
+    <a href="/tasks" id="back">← Задачи</a>
+    <span class="prefix">{{ task.key }}</span>
+    <select id="status" class="status {{ task.status }}" aria-label="Статус">
+      {% for value, label in statuses.items() %}
+      <option value="{{ value }}" {% if value == task.status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="task-layout">
+    <article class="card" id="discussion">
+      <div class="editable">
+        {{ edit('title', 'название') }}
+        <h1>{{ task.title }}</h1>
+      </div>
+      <div class="editable">
+        {{ edit('description', 'описание') }}
+        {% if task.description %}<div class="prose">{{ task.description }}</div>
+        {% else %}<p>Нет описания</p>{% endif %}
+      </div>
+      <h2>Комментарии <span class="count">{{ comments|length }}</span></h2>
+      <form id="comment-form" method="post">
+        <textarea name="body" rows="3" placeholder="Напишите комментарий" aria-label="Комментарий" required></textarea>
+        <div>
+          <small id="comment-count">0 / 2048</small>
+          <button class="primary" id="post-comment">Оставить</button>
+        </div>
+        <p role="alert" id="comment-error"></p>
+      </form>
+      {% for comment in comments|reverse %}
+      <section class="comment" id="comment-{{ comment.id }}">
+        <div>{{ person(comment.author) }}{{ timestamp(comment.created_at) }}</div>
+        <div class="prose">{{ comment.body }}</div>
+      </section>
+      {% endfor %}
+    </article>
+    <section class="card attributes" aria-label="Параметры задачи">
+      <dl>
+        <div><dt>Автор</dt><dd>{{ person(task.author) }}</dd></div>
+        <div>
+          <dt>Исполнитель {{ edit('assignee', 'исполнителя') }}</dt>
+          <dd>{% if task.assignee %}{{ person(task.assignee) }}{% else %}<p>Не указан</p>{% endif %}</dd>
+        </div>
+        <div>
+          <dt>Теги {{ edit('tags', 'теги') }}</dt>
+          <dd>{% if task.tags %}{{ badges(task.tags) }}{% else %}<p>Нет тегов</p>{% endif %}</dd>
+        </div>
+        <div><dt>Создана</dt><dd>{{ timestamp(task.created_at) }}</dd></div>
+        <div><dt>Обновлена</dt><dd>{{ timestamp(task.updated_at) }}</dd></div>
+      </dl>
+    </section>
+  </div>
+  {% call editor('title', 'Изменить название') %}{{ title_input(task.title) }}{% endcall %}
+  {% call editor('description', 'Изменить описание') %}{{ description_input(task.description, 8) }}{% endcall %}
+  {% call editor('assignee', 'Изменить исполнителя') %}{{ assignee_input(users, task.assignee) }}{% endcall %}
+  {% call editor('tags', 'Изменить теги') %}{{ tags_input(task.tags) }}{% endcall %}
+</div>
+{% endif %}
+{% endblock %}

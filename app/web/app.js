@@ -145,3 +145,70 @@ if (el("picture")) {
     el("photo-status").textContent = "Не удалось показать фото.";
   };
 }
+
+function setupSearch() {
+  const input = el("search");
+  const rows = Array.from(document.querySelectorAll(".listing tbody tr"), row => {
+    const fields = Array.from(row.cells, cell => cell.textContent.trim());
+    return { row, text: [...fields, row.dataset.login].join(" ").toLowerCase() };
+  });
+  function filter() {
+    const query = input.value.trim().toLowerCase();
+    let count = 0;
+    for (const { row, text } of rows) {
+      row.hidden = !text.includes(query);
+      if (!row.hidden) count++;
+    }
+    el("count").textContent = count;
+    el("empty").hidden = count > 0;
+  }
+  input.oninput = filter;
+  filter();
+}
+
+function setupQueues() {
+  const dialog = el("queue-dialog");
+  const form = el("queue-form");
+  const name = el("queue-name");
+  const description = el("queue-description");
+
+  name.oninput = () => {
+    const { selectionStart, selectionEnd } = name;
+    name.value = name.value.replace(/[a-z]/g, letter => letter.toUpperCase());
+    name.setSelectionRange(selectionStart, selectionEnd);
+    const valid = /^[A-Z]{3,16}$/.test(name.value);
+    name.setCustomValidity(valid ? "" : "Введите от 3 до 16 английских букв.");
+    el("key-example").textContent = (valid ? name.value : "WEB") + "-1";
+    el("queue-error").textContent = "";
+  };
+  description.oninput = () => {
+    const length = Array.from(description.value).length;
+    description.setCustomValidity(length > 255 ? "Максимум 255 символов." : "");
+    el("description-count").textContent = length + " / 255";
+    el("description-count").classList.toggle("danger", length > 255);
+  };
+  el("new-queue").onclick = () => {
+    form.reset();
+    name.oninput();
+    description.oninput();
+    dialog.showModal();
+  };
+  el("cancel-queue").onclick = el("close-queue").onclick = () => dialog.close();
+  dialog.oncancel = event => {
+    if (el("create-queue").disabled) event.preventDefault();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    run(["create-queue", "cancel-queue", "close-queue"], "queue-error", async () => {
+      await api("/queues", "POST", values(form));
+      location.replace("/queues");
+    });
+  };
+}
+
+if (el("search")) setupSearch();
+if (el("queue-dialog")) setupQueues();
+for (const img of document.querySelectorAll(".mini-avatar img")) {
+  img.onerror = () => img.remove();
+  if (img.complete && !img.naturalWidth) img.remove();
+}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "directory.html" import person, search %}
+{% block title %}Очереди{% endblock %}
+{% block content %}
+<section class="directory">
+  <h1>Очереди <span class="count" id="count">{{ queues|length }}</span></h1>
+  <div class="toolbar">
+    {{ search('Поиск очередей', 'Поиск по названию, описанию или автору') }}
+    <button class="primary" id="new-queue">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+      Создать очередь
+    </button>
+  </div>
+  <div class="listing">
+    <table class="queues">
+      <thead>
+        <tr><th>Название</th><th>Описание</th><th>Автор</th></tr>
+      </thead>
+      <tbody>
+        {% for queue in queues %}
+        <tr data-login="{{ queue.author.login }}">
+          <td><a class="prefix" href="/tasks?queue_id={{ queue.id }}">{{ queue.name }}</a></td>
+          <td class="clip" title="{{ queue.description }}">{{ queue.description or '—' }}</td>
+          <td>{{ person(queue.author) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="empty" id="empty" role="status" {% if queues %}hidden{% endif %}>
+      {% if queues %}Очереди не найдены{% else %}Пока нет очередей{% endif %}
+    </p>
+  </div>
+</section>
+<dialog id="queue-dialog" aria-labelledby="queue-title">
+  <form id="queue-form" method="post">
+    <div class="dialog-header">
+      <h2 id="queue-title">Новая очередь</h2>
+      <button type="button" class="quiet" id="close-queue" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+      </button>
+    </div>
+    <label>Название
+      <input name="name" id="queue-name" autofocus required autocomplete="off"
+        spellcheck="false" pattern="[A-Za-z]{3,16}" placeholder="WEB" aria-describedby="name-hint">
+      <small id="name-hint">От 3 до 16 английских букв. Пример ключа задачи — <strong id="key-example">WEB-1</strong>.</small>
+    </label>
+    <label>Описание
+      <textarea id="queue-description" name="description" rows="3" aria-describedby="description-count"></textarea>
+      <small id="description-count">0 / 255</small>
+    </label>
+    <p id="queue-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="quiet" id="cancel-queue">Отмена</button>
+      <button class="primary" id="create-queue">Создать</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
