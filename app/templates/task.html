@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "directory.html" import person %}
-{% from "task_fields.html" import edit, editor, title_input, description_input, tags_input, assignee_input, timestamp, badges %}
+{% from "task_fields.html" import edit, editor, title_input, description_input, tags_input, assignee_input, timestamp, badges, status_input, picker_sources %}
 {% block title %}{{ task.key if task else 'Задача не найдена' }}{% endblock %}
 {% block content %}
 {% if not task %}
@@ -11,11 +11,7 @@
   <div class="task-heading">
     <a href="/tasks" id="back">← Задачи</a>
     <span class="prefix">{{ task.key }}</span>
-    <select id="status" class="status {{ task.status }}" aria-label="Статус">
-      {% for value, label in statuses.items() %}
-      <option value="{{ value }}" {% if value == task.status %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
+    {{ status_input(task, statuses) }}
   </div>
   <div class="task-layout">
     <article class="card" id="discussion">
@@ -39,8 +35,17 @@
       </form>
       {% for comment in comments|reverse %}
       <section class="comment" id="comment-{{ comment.id }}">
+        {% if comment.new_status %}
+        <div class="status-event">
+          {{ person(comment.author) }}
+          <span>{{ comment.body }}</span>
+          <span class="status {{ comment.new_status }}">{{ statuses[comment.new_status] }}</span>
+          {{ timestamp(comment.created_at) }}
+        </div>
+        {% else %}
         <div>{{ person(comment.author) }}{{ timestamp(comment.created_at) }}</div>
         <div class="prose">{{ comment.body }}</div>
+        {% endif %}
       </section>
       {% endfor %}
     </article>
@@ -62,7 +67,8 @@
   </div>
   {% call editor('title', 'Изменить название') %}{{ title_input(task.title) }}{% endcall %}
   {% call editor('description', 'Изменить описание') %}{{ description_input(task.description, 8) }}{% endcall %}
-  {% call editor('assignee', 'Изменить исполнителя') %}{{ assignee_input(users, task.assignee) }}{% endcall %}
+  {{ picker_sources(users=users) }}
+  {% call editor('assignee', 'Изменить исполнителя') %}{{ assignee_input(task.assignee) }}{% endcall %}
   {% call editor('tags', 'Изменить теги') %}{{ tags_input(task.tags) }}{% endcall %}
 </div>
 {% endif %}

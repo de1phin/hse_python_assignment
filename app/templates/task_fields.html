@@ -48,20 +48,61 @@
 </label>
 {% endmacro %}
 
-{% macro assignee_input(users, selected=none) %}
+{% macro picker_sources(users=none, queues=none) %}
+{% if users is not none %}
+<template id="user-options">
+  {% for user in users %}
+  <button type="button" role="option" data-id="{{ user.id }}" data-value="{{ user.login }}"
+    data-name="{{ (user.name ~ ' ' ~ user.last_name).strip() }}" tabindex="-1">
+    {{ user.name }} {{ user.last_name }} <span>@{{ user.login }}</span>
+  </button>
+  {% endfor %}
+</template>
+{% endif %}
+{% if queues is not none %}
+<template id="queue-options">
+  {% for queue in queues %}
+  <button type="button" role="option" data-id="{{ queue.id }}" data-value="{{ queue.name }}" tabindex="-1">{{ queue.name }}</button>
+  {% endfor %}
+</template>
+{% endif %}
+{% endmacro %}
+
+{% macro picker(field, source, label, placeholder, value='', required=false) %}
 <div class="picker">
-  <label>Исполнитель
-    <input type="search" id="assignee" placeholder="Не указан" autocomplete="off" spellcheck="false"
-      value="{{ selected.login if selected else '' }}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suggestions">
+  <label>{{ label }}
+    <input type="search" id="{{ field }}" value="{{ value }}" placeholder="{{ placeholder }}" data-source="{{ source }}"
+      autocomplete="off" spellcheck="false" {% if required %}required{% endif %}
+      role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="{{ field }}-suggestions">
   </label>
-  <div id="suggestions" role="listbox" hidden>
-    {% for user in users %}
-    <button type="button" role="option" id="user-{{ user.id }}" data-id="{{ user.id }}" data-login="{{ user.login }}"
-      data-name="{{ (user.name ~ ' ' ~ user.last_name).strip() }}" tabindex="-1" hidden>
-      {{ user.name }} {{ user.last_name }} <span>@{{ user.login }}</span>
-    </button>
-    {% endfor %}
-    <p hidden>Никого не нашли</p>
+  <div id="{{ field }}-suggestions" class="suggestions" role="listbox" hidden>
+    <p hidden>Нет совпадений</p>
   </div>
 </div>
+{% endmacro %}
+
+{% macro assignee_input(selected=none) %}
+  {{ picker('assignee', 'user-options', 'Исполнитель', 'Не указан', selected.login if selected else '') }}
+{% endmacro %}
+
+{% macro queue_input(selected=none, multiple=false) %}
+  {% set label = 'Очереди' if multiple else 'Очередь' %}
+  {{ picker('queue', 'queue-options', label, 'Начните вводить название', selected.name if selected else '', required=not multiple) }}
+{% endmacro %}
+
+{% macro filters_button() %}
+<button id="filters" class="secondary" data-open="filter-dialog">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>
+  </svg>
+  Фильтры
+</button>
+{% endmacro %}
+
+{% macro status_input(item, statuses, on_board=false) %}
+<select class="status {{ item.status }}" {% if on_board %}data-key="{{ item.key }}" aria-label="Статус {{ item.key }}"{% else %}id="status" aria-label="Статус"{% endif %}>
+  {% for value, label in statuses.items() %}
+  <option value="{{ value }}" {% if value == item.status %}selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
 {% endmacro %}

@@ -117,12 +117,6 @@ class TaskStore:
     def __init__(self, engine: AsyncEngine):
         self.sessions = async_sessionmaker(engine)
 
-    async def tags(self) -> list[str]:
-        async with self.sessions() as db:
-            return list(
-                await db.scalars(select(TaskTag.tag).distinct().order_by(TaskTag.tag))
-            )
-
     async def list_tasks(self, filters: TaskFilters) -> TaskPage:
         where = list(conditions(filters))
         date = getattr(Task, filters.sort)
@@ -172,6 +166,7 @@ class TaskStore:
                 title=data.title,
                 description=data.description,
                 status="backlog",
+                status_changed_at=now,
                 tags=[TaskTag(tag=tag) for tag in data.tags],
                 created_at=now,
                 updated_at=now,
@@ -180,13 +175,14 @@ class TaskStore:
             await db.flush()
             return details(await find_task(db, str(task.id)))
 
-    async def edit(self, ref: str, data: TaskEdit) -> TaskInfo:
+    async def edit(self, ref: str, data: TaskEdit, actor_id: int) -> TaskInfo:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
             changes = data.model_dump(exclude_unset=True)
             if "assignee_id" in changes:
                 await validate_assignee(db, data.assignee_id)
+            previous_status = task.status
             changed = False
             if "tags" in changes:
                 tags = changes.pop("tags")
@@ -199,6 +195,17 @@ class TaskStore:
                     changed = True
             if changed:
                 task.updated_at = utc_naive(datetime.now(UTC))
+                if task.status != previous_status:
+                    task.status_changed_at = task.updated_at
+                    db.add(
+                        Comment(
+                            task_id=task.id,
+                            author_id=actor_id,
+                            body="сменил статус на",
+                            new_status=task.status,
+                            created_at=task.updated_at,
+                        )
+                    )
                 await db.flush()
                 db.expire(task)
                 task = await find_task(db, ref)
@@ -217,6 +224,7 @@ class TaskStore:
                     id=row.id,
                     author=public_profile(row.author),
                     body=row.body,
+                    new_status=row.new_status,
                     created_at=row.created_at.replace(tzinfo=UTC),
                 )
                 for row in await db.scalars(query)

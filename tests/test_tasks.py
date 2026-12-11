@@ -1,36 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
 
 import pytest
 
+from tests.factories import create, login, queue
+
 TASKS = "/api/v1/tasks"
-
-
-def login(client, name):
-    data = {"login": name, "password": uuid4().hex}
-    assert client.post("/api/v1/auth/register", json=data).status_code == 201
-    return client.post("/api/v1/auth/login", json=data).raise_for_status().json()
-
-
-def queue(client, name):
-    return (
-        client.post("/api/v1/queues", json={"name": name})
-        .raise_for_status()
-        .json()["id"]
-    )
 
 
 @pytest.fixture
 def web(client):
     login(client, "alice")
     return queue(client, "WEB")
-
-
-def create(client, queue_id, title="Задача", **fields):
-    data = dict(queue_id=queue_id, title=title, **fields)
-    response = client.post(TASKS, json=data)
-    assert response.status_code == 201, response.text
-    return response.json()
 
 
 def test_access(client):
@@ -75,6 +55,7 @@ def test_task_validation(client, web):
         {"author_id": 1},
         {"created_at": "now"},
         {"updated_at": "now"},
+        {"status_changed_at": "now"},
         {"number": 4},
     ):
         assert client.post(TASKS, json=data | invalid).status_code == 422
@@ -117,7 +98,14 @@ def test_shared_edits_and_comments(client, web):
     assert cleared["assignee"] is None and not cleared["tags"]
     for body in ("", "  ", "\x00", "a" * 2049):
         assert client.post(url + "/comments", json={"body": body}).status_code == 422
-    comments = []
+    comments = client.get(url + "/comments").json()
+    assert len(comments) == 1
+    event = comments[0]
+    assert event["author"] == bob and event["new_status"] == "done"
+    assert event["created_at"] == edited["updated_at"]
+    assert "status_changed_at" not in edited
+    forged = {"body": "сменил статус на", "new_status": "done"}
+    assert client.post(url + "/comments", json=forged).status_code == 422
     for body in ("Текст\n<b>123</b>", "🐘" * 2048):
         response = client.post(url + "/comments", json={"body": body})
         assert response.status_code == 201
@@ -131,6 +119,8 @@ def test_shared_edits_and_comments(client, web):
         > cleared["updated_at"]
     )
     html = client.get("/tasks/web-1").text
+    assert "сменил статус на" in html
+    assert 'class="status done">Выполнено' in html
     assert "&lt;b&gt;123" in html and "&lt;script&gt;" in html
     assert 'href="/users/bob"' in html and 'href="/users/alice"' in html
 
@@ -175,4 +165,35 @@ def test_filters_search_and_order(client, web):
     assert f'href="/tasks?queue_id={web}"' in client.get("/queues").text
     html = client.get("/tasks", params={"queue_id": web}).text
     assert "WEB-1" in html and "API-1" not in html
-    assert f'value="{web}" selected' in html
+    assert 'id="queue" value="WEB"' in html
+    assert 'id="queue-suggestions"' in html
+    multiple = client.get("/tasks", params={"queue_id": [web, api]}).text
+    assert 'id="queue" value=""' in multiple
+
+
+def test_testing_and_deploying(client, web):
+    task = create(client, web)
+    path = TASKS + "/" + task["key"]
+    for status, label in [("testing", "Тестируется"), ("deploying", "Выкладывается")]:
+        assert client.patch(path, json={"status": status}).json()["status"] == status
+        assert client.get(path).json()["status"] == status
+        assert label in client.get("/tasks/" + task["key"]).text
+        assert client.get(TASKS, params={"status": status}).json()["total"] == 1
+        assert client.get(TASKS, params={"status": "backlog"}).json()["total"] == 0
+        html = client.get("/tasks", params={"status": status}).text
+        assert f'class="status {status}">{label}<' in html
+
+
+def test_task_filter_controls(client, web):
+    create(client, web, tags=["web"])
+    page = client.get("/tasks?assignee_id=none&tag=web&status=backlog")
+    assert page.status_code == 200
+    html = page.text
+    assert 'id="filter-dialog"' not in html
+    for field in ("queue_id", "author_id", "assignee_id", "tag", "status", "period"):
+        toggle = html.index(f'id="toggle-{field}"')
+        assert html.index('id="task-search"') < toggle < html.index('id="task-results"')
+    assert 'id="filter-tag" type="text"' in html
+    assert 'id="filter-author"' in html and 'id="filter-assignee"' in html
+    assert 'value="backlog" checked' in html
+    assert 'id="user-options"' in html and 'id="queue-options"' in html

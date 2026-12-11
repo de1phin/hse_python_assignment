@@ -1,19 +1,16 @@
 {% extends "base.html" %}
-{% from "task_fields.html" import editor, title_input, description_input, tags_input, assignee_input %}
+{% from "task_fields.html" import editor, title_input, description_input, tags_input, assignee_input, queue_input, picker, picker_sources %}
 {% block title %}Задачи{% endblock %}
-{% macro option(field, value, label) %}
-<label><input type="checkbox" name="{{ field }}" value="{{ value }}" {% if value in filters[field] %}checked{% endif %}>{{ label }}</label>
-{% endmacro %}
-{% macro people(field, label) %}
-<fieldset>
-  <legend>{{ label }}</legend>
-  <div>
-    {% if field == 'assignee_id' %}{{ option(field, 'none', 'Не указан') }}{% endif %}
-    {% for user in users %}
-      {{ option(field, user.id, (user.name ~ ' ' ~ user.last_name).strip() ~ ' @' ~ user.login) }}
-    {% endfor %}
+{% macro dropdown(field, label) %}
+<div class="task-filter" data-field="{{ field }}">
+  <button type="button" class="filter-toggle" id="toggle-{{ field }}" aria-expanded="false" aria-controls="panel-{{ field }}">
+    <span>{{ label }}</span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+  </button>
+  <div class="filter-panel" id="panel-{{ field }}" role="group" aria-labelledby="toggle-{{ field }}" hidden>
+    {{ caller() }}
   </div>
-</fieldset>
+</div>
 {% endmacro %}
 {% block content %}
 <section class="directory">
@@ -23,17 +20,46 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
       <input type="search" id="task-search" value="{{ filters.q }}" placeholder="Поиск по названию или ключу" aria-label="Поиск по названию или ключу">
     </label>
-    <button id="filters" class="secondary" data-open="filter-dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>
-      Фильтры
-    </button>
     <button id="new-task" class="primary" data-open="create-dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
       Создать задачу
     </button>
   </div>
   <div class="sort-bar">
-    <div id="active-filters"></div>
+    {% call dropdown('queue_id', 'Очередь') %}
+      {{ picker('filter-queue', 'queue-options', 'Очередь', 'Начните вводить название') }}
+    {% endcall %}
+    {% call dropdown('author_id', 'Автор') %}
+      {{ picker('filter-author', 'user-options', 'Автор', 'Имя, фамилия или логин') }}
+    {% endcall %}
+    {% call dropdown('assignee_id', 'Исполнитель') %}
+      {{ picker('filter-assignee', 'user-options', 'Исполнитель', 'Имя, фамилия или логин') }}
+    {% endcall %}
+    {% call dropdown('tag', 'Теги') %}
+      <form id="tag-filter-form">
+        <label>Теги
+          <input id="filter-tag" type="text" placeholder="web ui-2" spellcheck="false" autocomplete="off" required>
+          <small>Через пробел или запятую. От 2 до 10 символов — a–z, 0–9, дефис и подчёркивание.</small>
+        </label>
+        <button class="secondary">Добавить</button>
+      </form>
+    {% endcall %}
+    {% call dropdown('status', 'Статус') %}
+      {% for key, label in statuses.items() %}
+      <label class="status-choice">
+        <input type="checkbox" name="status" value="{{ key }}" {% if key in filters.status %}checked{% endif %}>
+        <span class="status {{ key }}">{{ label }}</span>
+      </label>
+      {% endfor %}
+    {% endcall %}
+    {% call dropdown('period', 'Период') %}
+      <form id="period-form">
+        <strong id="date-field"></strong>
+        <label>С<input type="date" id="since"></label>
+        <label>По<input type="date" id="until"></label>
+        <button class="secondary">Применить</button>
+      </form>
+    {% endcall %}
     <div class="sort">
       <select id="sort" aria-label="Сортировать">
         <option value="created_at">По дате создания</option>
@@ -45,60 +71,18 @@
       </button>
     </div>
   </div>
+  <div id="active-filters"></div>
   <p id="list-error" role="alert"></p>
   {% include "task_list.html" %}
 </section>
-<dialog id="filter-dialog" aria-labelledby="filter-heading">
-  <form id="filter-form">
-    <div class="dialog-header">
-      <h2 id="filter-heading">Фильтры</h2>
-      <button type="button" class="quiet" data-close aria-label="Закрыть">✕</button>
-    </div>
-    <div class="filter-grid">
-      <fieldset>
-        <legend>Очередь</legend>
-        <div>
-          {% for queue in queues %}{{ option('queue_id', queue.id, queue.name) }}
-          {% else %}<p>Нет очередей</p>{% endfor %}
-        </div>
-      </fieldset>
-      {{ people('author_id', 'Автор') }}
-      {{ people('assignee_id', 'Исполнитель') }}
-      <fieldset>
-        <legend>Теги</legend>
-        <div>
-          {% for tag in tags %}{{ option('tag', tag, tag) }}{% else %}<p>Нет тегов</p>{% endfor %}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Статус</legend>
-        <div>{% for key, label in statuses.items() %}{{ option('status', key, label) }}{% endfor %}</div>
-      </fieldset>
-      <fieldset>
-        <legend>{{ 'Дата создания' if filters.sort == 'created_at' else 'Дата обновления' }}</legend>
-        <label>С<input type="date" id="since"></label>
-        <label>По<input type="date" id="until"></label>
-      </fieldset>
-    </div>
-    <div class="actions">
-      <button type="button" class="quiet" id="reset-filters">Сбросить</button>
-      <button class="primary">Применить</button>
-    </div>
-  </form>
-</dialog>
+{{ picker_sources(users, queues) }}
 {% if queues %}
 {% call editor('create', 'Новая задача', 'Создать') %}
-  <label>Очередь
-    <select name="queue_id" required>
-      <option value="">Выберите очередь</option>
-      {% for queue in queues %}
-      <option value="{{ queue.id }}" {% if filters.queue_id == [queue.id] %}selected{% endif %}>{{ queue.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  {% set selected = queues|selectattr('id', 'in', filters.queue_id)|first if filters.queue_id|length == 1 else none %}
+  {{ queue_input(selected) }}
   {{ title_input() }}
   {{ description_input() }}
-  {{ assignee_input(users) }}
+  {{ assignee_input() }}
   {{ tags_input() }}
 {% endcall %}
 {% else %}

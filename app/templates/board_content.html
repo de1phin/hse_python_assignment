@@ -1,0 +1,32 @@
+{% from "directory.html" import person %}
+{% from "task_fields.html" import status_input %}
+<div id="board-content" {% if board.refresh_after %}data-refresh="{{ board.refresh_after }}"{% endif %}>
+  <div class="board-details" id="active-filters">
+    {% for name in board.queue_names %}
+      <button data-field="queue_ids" value="{{ board.queue_ids[loop.index0] }}" aria-label="Убрать очередь {{ name }}">{{ name }} ×</button>
+    {% else %}<span>Все очереди</span>{% endfor %}
+    {% for tag in board.tags %}
+      <button data-field="tags" value="{{ tag }}" aria-label="Убрать тег {{ tag }}">{{ tag }} ×</button>
+    {% else %}<span>Все теги</span>{% endfor %}
+    <button id="archive-filter">Автоархивация — {{ board.archive_days }} дн.</button>
+  </div>
+  <div class="columns" tabindex="0" aria-label="Задачи по статусам">
+    {% for column in board.columns %}
+    <section class="lane">
+      <h2>{{ column.name }} <span class="count">{{ column.items|length }}</span></h2>
+      {% for item in column.items %}
+      <article class="ticket">
+        <div class="ticket-heading">
+          <span class="ticket-key">{{ item.key }}</span>
+          {{ status_input(item, statuses, on_board=true) }}
+        </div>
+        <h3><a href="/tasks/{{ item.key }}">{{ item.title }}</a></h3>
+        {% if item.assignee %}{{ person(item.assignee) }}{% else %}<p>Не указан</p>{% endif %}
+      </article>
+      {% else %}
+      <p class="no-tickets">Нет задач</p>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+</div>

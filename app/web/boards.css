@@ -1,0 +1,110 @@
+#new-board, .tag-entry, .choices, .board-details, .lane h2, .ticket-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#new-board { margin-left: auto; flex-shrink: 0; min-height: 44px; }
+.boards th:first-child { width: 30%; }
+.boards .prefix {
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+#board-dialog textarea { min-height: 72px; }
+#board-dialog small { font-weight: 400; font-size: 13px; margin-top: 5px; }
+.tag-entry { margin-top: 7px; }
+.tag-entry button { padding-inline: 13px; }
+.tag-entry button:disabled { cursor: default; }
+#board-dialog input:disabled { background: #f5f7fa; }
+.choices { flex-wrap: wrap; gap: 6px; }
+.choices:not(:empty) { margin-top: 8px; }
+.choices button {
+  color: #2054ad;
+  background: #e9f1ff;
+  padding: 4px 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.choices button:hover { background: #d9e8ff; }
+.signed-in main:has(.board-view) { width: min(1680px, 100% - 56px); margin-block: 26px; }
+.back-boards { display: inline-block; color: var(--blue); font-size: 14px; font-weight: 600; text-decoration: none; margin-bottom: 10px; }
+.back-boards:hover { text-decoration: underline; }
+.board-view h1, .board-description { overflow-wrap: anywhere; }
+.board-description { margin-top: 7px; white-space: pre-wrap; }
+.board-details { flex-wrap: wrap; margin: 15px 0 22px; }
+.board-details span {
+  overflow-wrap: anywhere;
+  padding: 4px 9px;
+  font-size: 13px;
+  color: #485e7f;
+  background: #e7edf8;
+  border-radius: 7px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(238px, 1fr));
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  scroll-snap-type: x proximity;
+}
+.lane {
+  --accent: #8b9dbb;
+  border-radius: 14px;
+  padding: 0 10px 10px;
+  background: #eaf0f9;
+  min-height: 245px;
+  scroll-snap-align: start;
+}
+.lane:nth-child(2) { --accent: #4278ee; }
+.lane:nth-child(3) { --accent: #866bd3; }
+.lane:nth-child(4) { --accent: #32aa85; }
+.lane h2 { font-size: 15px; letter-spacing: -.2px; min-height: 54px; padding: 0 3px; gap: 7px; }
+.lane h2::before { content: ""; background: var(--accent); width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.lane .count { margin-left: auto; font-size: 12px; padding: 2px 7px; background: #dce6f5; }
+.no-tickets { padding: 26px 0; font-size: 13px; text-align: center; }
+.ticket {
+  scroll-margin-top: calc(var(--top) + 14px);
+  background: white;
+  padding: 14px;
+  border-radius: 11px;
+  position: relative;
+  border: 1px solid #dae3f0;
+  box-shadow: 0 2px 4px #1b335207;
+}
+.ticket + .ticket { margin-top: 10px; }
+.ticket:hover { border-color: #9cb9ed; }
+.ticket h3 a { text-decoration: none; color: inherit; }
+.ticket h3 a::after { content: ""; position: absolute; inset: 0; }
+.ticket-heading { justify-content: space-between; flex-wrap: wrap; }
+.ticket-key { color: var(--blue); font: 600 13px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; }
+.ticket .status { position: relative; z-index: 1; padding: 4px 8px; font-size: 12px; }
+.ticket h3 { font-size: 15px; margin: 11px 0 18px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.ticket .person, .ticket p { font-size: 13px; min-height: 26px; display: flex; align-items: center; }
+.ticket .person { position: relative; gap: 7px; }
+.ticket .mini-avatar { width: 26px; height: 26px; font-size: 11px; }
+@media (max-width: 850px) {
+  .signed-in main:has(.board-view) { width: calc(100% - 24px); margin-block: 18px; }
+}
+@container (max-width: 420px) {
+  #new-board { width: 100%; justify-content: center; }
+  .columns { grid-template-columns: repeat(4, 94%); gap: 9px; }
+  .lane h2 { font-size: 14px; }
+  .ticket { padding: 11px; }
+}
+
+.board-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.board-view #filters { min-height: 38px; padding: 8px 14px; }
+#board-feedback:not(:empty) { margin-top: 10px; }
+#filter-form .filter-grid { align-items: start; }
+#filter-form .tag-entry { margin: 0; overflow: visible; }
+#filter-form .tag-entry button { padding: 7px 12px; font-size: 17px; }
+#filter-form input:not([type=checkbox]) { height: 42px; padding: 8px 10px; font-size: 14px; }
+#queue-options, #tag-options { margin-top: 10px; }
+#filter-form label:has(:disabled) { color: var(--muted); opacity: .65; }
+#filter-form .filter-grid > label { gap: 10px; font-size: 15px; }
+#filter-form .filter-grid small { margin: 0; }
+#filter-form > p { font-size: 13px; }
+#board-content select:disabled { opacity: .7; cursor: wait; }

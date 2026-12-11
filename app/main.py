@@ -11,11 +11,13 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import OperationalError
 
 from app.api.accounts import Current, current_user, find_user, profile, router
+from app.api.boards import router as board_router
 from app.api.directory import router as directory_router
 from app.api.tasks import Filters
 from app.api.tasks import router as task_router
 from app.config import Settings
 from app.db.accounts import SqlAccounts
+from app.db.boards import BoardNotFound, BoardStore
 from app.db.database import connect, migrate
 from app.db.directory import Directory
 from app.db.tasks import InvalidReference, TaskNotFound, TaskStore
@@ -23,7 +25,7 @@ from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
 from app.services.ports import FileStorage, LoginTaken, StorageError, Unauthorized
 from app.storage.local import LocalStorage
-from app.task_schemas import STATUSES
+from app.task_schemas import STATUSES, Identifier
 
 WEB = Path(__file__).parent / "web"
 templates = Jinja2Templates(directory=WEB.parent / "templates")
@@ -54,6 +56,7 @@ def create_app(
         app.state.accounts = accounts
         app.state.directory = Directory(engine)
         app.state.tasks = TaskStore(engine)
+        app.state.boards = BoardStore(engine)
         app.state.auth = AccountService(accounts)
         app.state.avatars = AvatarService(accounts, files)
         worker = asyncio.create_task(cleanup_loop(app.state.avatars))
@@ -69,6 +72,7 @@ def create_app(
     app.include_router(router)
     app.include_router(directory_router)
     app.include_router(task_router)
+    app.include_router(board_router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -103,6 +107,38 @@ def create_app(
             },
         )
 
+    @app.get("/boards", include_in_schema=False)
+    async def boards_page(request: Request, viewer: Current):
+        return templates.TemplateResponse(
+            request=request,
+            name="boards.html",
+            context={
+                "viewer": viewer.login,
+                "boards": await app.state.boards.list_boards(),
+                "queues": await app.state.directory.queues(),
+            },
+        )
+
+    @app.get("/boards/{board_id}", include_in_schema=False)
+    async def board_page(board_id: Identifier, request: Request, viewer: Current):
+        try:
+            board = await app.state.boards.get(board_id)
+        except BoardNotFound:
+            board = None
+        context = {"viewer": viewer.login, "board": board, "statuses": STATUSES}
+        if board and request.headers.get("X-Board-Content"):
+            return templates.TemplateResponse(
+                request=request, name="board_content.html", context=context
+            )
+        if board:
+            context["queues"] = await app.state.directory.queues()
+        return templates.TemplateResponse(
+            request=request,
+            name="board.html",
+            context=context,
+            status_code=200 if board else 404,
+        )
+
     @app.get("/tasks", include_in_schema=False)
     async def tasks_page(request: Request, viewer: Current, filters: Filters):
         context = {
@@ -118,7 +154,6 @@ def create_app(
         context.update(
             users=await app.state.directory.users(),
             queues=await app.state.directory.queues(),
-            tags=await app.state.tasks.tags(),
         )
         return templates.TemplateResponse(
             request=request, name="tasks.html", context=context
@@ -174,7 +209,8 @@ def create_app(
             "/users",
             "/queues",
             "/tasks",
-        } or request.url.path.startswith(("/users/", "/tasks/"))
+            "/boards",
+        } or request.url.path.startswith(("/users/", "/tasks/", "/boards/"))
         if page or request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "private, no-store"
         if page:
@@ -203,6 +239,10 @@ def create_app(
         if request.url.path.endswith("/auth/login"):
             detail = "Неверный логин или пароль."
         return JSONResponse({"detail": detail}, status_code=401)
+
+    @app.exception_handler(BoardNotFound)
+    async def board_not_found(_request, _exc):
+        return JSONResponse({"detail": "Доска не найдена."}, status_code=404)
 
     @app.exception_handler(TaskNotFound)
     async def task_not_found(_request, _exc):

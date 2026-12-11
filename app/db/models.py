@@ -1,6 +1,14 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -69,6 +77,7 @@ class Task(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     status: Mapped[str] = mapped_column(String(16), index=True)
+    status_changed_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(index=True)
     updated_at: Mapped[datetime] = mapped_column(index=True)
 
@@ -101,5 +110,42 @@ class Comment(Base):
     )
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
+    new_status: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime]
     author: Mapped[User] = relationship(lazy="raise")
+
+
+board_queues = Table(
+    "board_queues",
+    Base.metadata,
+    Column("board_id", ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True),
+    Column("queue_id", ForeignKey("queues.id"), primary_key=True),
+)
+
+
+class Board(Base):
+    __tablename__ = "boards"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(String(255), server_default="")
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    archive_days: Mapped[int] = mapped_column(server_default="7")
+
+    author: Mapped[User] = relationship(lazy="raise")
+    queues: Mapped[list[Queue]] = relationship(
+        secondary=board_queues, lazy="raise", order_by="Queue.name"
+    )
+    tags: Mapped[list["BoardTag"]] = relationship(
+        cascade="all, delete-orphan", lazy="raise", order_by="BoardTag.tag"
+    )
+
+
+class BoardTag(Base):
+    __tablename__ = "board_tags"
+
+    board_id: Mapped[int] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag: Mapped[str] = mapped_column(String(10), primary_key=True)

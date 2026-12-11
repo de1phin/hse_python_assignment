@@ -36,7 +36,7 @@ async def get_task(ref: str, request: Request, viewer: Current) -> TaskInfo:
 async def edit_task(
     ref: str, data: TaskEdit, request: Request, viewer: Current
 ) -> TaskInfo:
-    return await request.app.state.tasks.edit(ref, data)
+    return await request.app.state.tasks.edit(ref, data, viewer.id)
 
 
 @router.get("/{ref}/comments")

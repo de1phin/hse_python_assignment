@@ -6,9 +6,16 @@
   <title>Поток · {% block title %}{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
-  {% if request.url.path.startswith('/tasks') %}
+  {% if request.url.path.startswith(('/tasks', '/boards')) %}
   <link rel="stylesheet" href="/static/tasks.css">
+  <script src="/static/picker.js" defer></script>
+  {% endif %}
+  {% if request.url.path.startswith('/boards') %}
+  <link rel="stylesheet" href="/static/boards.css">
+  <script src="/static/boards.js" defer></script>
+  {% elif request.url.path.startswith('/tasks') %}
   <script src="/static/tasks.js" defer></script>
+  {% if request.url.path == '/tasks' %}<script src="/static/task_filters.js" defer></script>{% endif %}
   {% endif %}
 </head>
 <body{% if viewer %} class="signed-in"{% endif %}>
@@ -28,12 +35,18 @@
   </header>
   {% if viewer %}
   <nav class="sidebar" aria-label="Разделы">
-    <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>
+    <a href="/boards" {% if request.url.path.startswith('/boards') %}aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="9" cy="8" r="3.5"/>
-        <path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.8a3.5 3.5 0 0 1 0 6.5M18 14.5a5 5 0 0 1 3.5 4.8v.7"/>
+        <rect x="3" y="3" width="18" height="18" rx="3"/>
+        <path d="M7.5 7v7M12 7v10M16.5 7v4"/>
       </svg>
-      Пользователи
+      Доски
+    </a>
+    <a href="/tasks" {% if request.url.path.startswith('/tasks') %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3.5 3.5L17 9"/>
+      </svg>
+      Задачи
     </a>
     <a href="/queues" {% if request.url.path == '/queues' %}aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -41,11 +54,12 @@
       </svg>
       Очереди
     </a>
-    <a href="/tasks" {% if request.url.path.startswith('/tasks') %}aria-current="page"{% endif %}>
+    <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3.5 3.5L17 9"/>
+        <circle cx="9" cy="8" r="3.5"/>
+        <path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.8a3.5 3.5 0 0 1 0 6.5M18 14.5a5 5 0 0 1 3.5 4.8v.7"/>
       </svg>
-      Задачи
+      Пользователи
     </a>
   </nav>
   {% endif %}

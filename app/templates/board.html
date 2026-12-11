@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "task_fields.html" import filters_button %}
+{% block title %}{{ board.name if board else 'Доска не найдена' }}{% endblock %}
+{% block content %}
+<a class="back-boards" href="/boards">← Доски</a>
+{% if not board %}
+<h1>Доска не найдена</h1>
+{% else %}
+<section class="board-view">
+  <div class="board-heading">
+    <h1>{{ board.name }}</h1>
+    {{ filters_button() }}
+  </div>
+  <p class="board-description">{{ board.description }}</p>
+  <p id="board-feedback" role="status"></p>
+  {% include "board_content.html" %}
+</section>
+<dialog id="filter-dialog" aria-labelledby="filter-heading">
+  <form id="filter-form" method="post">
+    <div class="dialog-header">
+      <h2 id="filter-heading">Фильтры доски</h2>
+      <button type="button" class="quiet" id="close-filters" aria-label="Закрыть">✕</button>
+    </div>
+    <p>Настройки общие для всех пользователей доски.</p>
+    <div class="filter-grid">
+      <fieldset>
+        <legend>Очереди</legend>
+        <input type="search" id="queue-filter" aria-label="Поиск очередей" placeholder="Поиск очередей" autocomplete="off">
+        <div id="queue-options">
+          {% for queue in queues %}
+          <label><input type="checkbox" name="queue_ids" value="{{ queue.id }}" {% if queue.id in board.queue_ids %}checked{% endif %}>{{ queue.name }}</label>
+          {% endfor %}
+          <p {% if queues %}hidden{% endif %}>Нет очередей</p>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Теги</legend>
+        <div class="tag-entry">
+          <input type="text" id="tag-filter" aria-label="Добавить тег" placeholder="Введите тег" autocomplete="off" spellcheck="false">
+          <button type="button" id="new-tag" class="secondary" aria-label="Добавить тег">+</button>
+        </div>
+        <div id="tag-options">
+          {% for tag in board.tags %}
+          <label><input type="checkbox" name="tags" value="{{ tag }}" checked>{{ tag }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Автоархивация, дней
+        <input type="number" name="archive_days" min="0" max="2147483647" step="1" value="{{ board.archive_days }}" required>
+        <small>Через этот срок выполненные и отменённые задачи скроются с доски. При нуле — сразу.</small>
+      </label>
+    </div>
+    <p id="save-state" role="status"></p>
+    <div class="actions">
+      <button type="button" class="quiet" id="reset-filters">Сбросить</button>
+      <button class="primary" id="apply-filters">Готово</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

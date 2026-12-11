@@ -12,12 +12,23 @@ from pydantic import (
 
 from app.schemas import Input, Profile
 
-Status = Literal["backlog", "todo", "in_progress", "review", "done", "cancelled"]
+Status = Literal[
+    "backlog",
+    "todo",
+    "in_progress",
+    "review",
+    "testing",
+    "deploying",
+    "done",
+    "cancelled",
+]
 STATUSES = {
     "backlog": "Бэклог",
     "todo": "К выполнению",
     "in_progress": "В работе",
     "review": "На проверке",
+    "testing": "Тестируется",
+    "deploying": "Выкладывается",
     "done": "Выполнено",
     "cancelled": "Отменено",
 }
@@ -119,6 +130,7 @@ class CommentCreate(Input):
 
 class CommentInfo(BaseModel):
     id: int
+    new_status: Status | None = None
     body: str
     author: Profile
     created_at: datetime

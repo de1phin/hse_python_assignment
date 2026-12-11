@@ -58,6 +58,12 @@ with httpx.Client(base_url=url + "/api/v1/", timeout=15) as http:
     assert (
         task["key"] in http.get(url + "/tasks?q=" + task["key"]).raise_for_status().text
     )
+    board_data = {"name": "Релиз", "queue_ids": [queue["id"]], "tags": ["test"]}
+    board = http.post("boards", json=board_data).raise_for_status().json()
+    http.patch(path, json={"status": "testing"}).raise_for_status()
+    view = http.get(f"boards/{board['id']}").raise_for_status().json()
+    assert view["columns"][1]["items"][0]["key"] == task["key"]
+    assert "сменил статус на" in http.get(url + "/" + path).raise_for_status().text
     avatar = "users/" + credentials["login"] + "/avatar"
     assert http.get(avatar).raise_for_status().content == http.get("me/avatar").content
     http.delete("me/avatar").raise_for_status()

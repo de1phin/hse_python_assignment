@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "directory.html" import person, search %}
+{% from "task_fields.html" import queue_input, editor, picker_sources %}
+{% block title %}Доски{% endblock %}
+{% block content %}
+<section class="directory">
+  <h1>Доски <span class="count" id="count">{{ boards|length }}</span></h1>
+  <div class="toolbar">
+    {{ search('Поиск досок', 'Поиск по названию, описанию или автору') }}
+    <button class="primary" id="new-board">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+      Создать доску
+    </button>
+  </div>
+  <div class="listing">
+    <table class="queues boards">
+      <thead>
+        <tr><th>Название</th><th>Описание</th><th>Автор</th></tr>
+      </thead>
+      <tbody>
+        {% for board in boards %}
+        <tr data-login="{{ board.author.login }}">
+          <td><a class="prefix" href="/boards/{{ board.id }}">{{ board.name }}</a></td>
+          <td class="clip" title="{{ board.description }}">{{ board.description or '—' }}</td>
+          <td>{{ person(board.author) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="empty" id="empty" role="status" {% if boards %}hidden{% endif %}>
+      {% if boards %}Доски не найдены{% else %}Пока нет досок{% endif %}
+    </p>
+  </div>
+</section>
+{{ picker_sources(queues=queues) }}
+{% call editor('board', 'Новая доска', 'Создать') %}
+  <label>Название
+    <input name="name" placeholder="Разработка сайта" maxlength="100" required pattern=".*\S.*" autofocus>
+  </label>
+  <label>Описание
+    <textarea name="description" maxlength="255" rows="2" placeholder="Чем занимается команда"></textarea>
+  </label>
+  <div>
+    {{ queue_input(multiple=true) }}
+    <div id="board-queues" class="choices" aria-live="polite"></div>
+  </div>
+  <div>
+    <label for="tag-input">Теги</label>
+    <div class="tag-entry">
+      <input id="tag-input" placeholder="Например, web" autocomplete="off" spellcheck="false">
+      <button class="secondary" id="add-tag" type="button">Добавить</button>
+    </div>
+    <div id="board-tags" class="choices" aria-live="polite"></div>
+    <small>От 2 до 10 символов — a–z, 0–9, дефис и подчёркивание.</small>
+  </div>
+  <label>Автоархивация, дней
+    <input name="archive_days" type="number" min="0" step="1" value="7" required>
+    <small>Через этот срок выполненные и отменённые задачи скроются только на этой доске. При нуле — сразу.</small>
+  </label>
+{% endcall %}
+{% endblock %}
