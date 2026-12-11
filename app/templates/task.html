@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "directory.html" import person %}
-{% from "task_fields.html" import edit, editor, title_input, description_input, tags_input, assignee_input, timestamp, badges, status_input, picker_sources %}
+{% from "task_fields.html" import edit, editor, pencil_icon, title_input, description_input, tags_input, assignee_input, timestamp, badges, status_input, picker_sources %}
 {% block title %}{{ task.key if task else 'Задача не найдена' }}{% endblock %}
 {% block content %}
 {% if not task %}
@@ -21,7 +21,7 @@
       </div>
       <div class="editable">
         {{ edit('description', 'описание') }}
-        {% if task.description %}<div class="prose">{{ task.description }}</div>
+        {% if task.description %}<div class="prose">{{ task.description|markdown }}</div>
         {% else %}<p>Нет описания</p>{% endif %}
       </div>
       <h2>Комментарии <span class="count">{{ comments|length }}</span></h2>
@@ -43,8 +43,33 @@
           {{ timestamp(comment.created_at) }}
         </div>
         {% else %}
-        <div>{{ person(comment.author) }}{{ timestamp(comment.created_at) }}</div>
-        <div class="prose">{{ comment.body }}</div>
+        {% set own = viewer == comment.author.login %}
+        <div class="comment-heading">
+          {{ person(comment.author) }}
+          {{ timestamp(comment.created_at) }}
+          {% if own %}
+          <button type="button" class="quiet pencil" aria-label="Изменить комментарий" title="Изменить комментарий">
+            {{ pencil_icon() }}
+          </button>
+          <span class="comment-actions">
+            <button type="button" class="quiet" aria-label="Отменить правку" title="Отменить правку">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+            </button>
+            <button form="edit-comment-{{ comment.id }}" class="primary" id="save-comment-{{ comment.id }}"
+                    aria-label="Сохранить комментарий" title="Сохранить комментарий">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+            </button>
+          </span>
+          {% endif %}
+        </div>
+        <div class="prose">{{ comment.body|markdown }}</div>
+        {% if own %}
+        <form class="comment-editor" id="edit-comment-{{ comment.id }}" data-id="{{ comment.id }}" method="post" hidden>
+          <textarea name="body" rows="4" aria-label="Текст комментария" required>{{ '\n' }}{{ comment.body }}</textarea>
+          <small></small>
+          <p role="alert" id="comment-error-{{ comment.id }}"></p>
+        </form>
+        {% endif %}
         {% endif %}
       </section>
       {% endfor %}

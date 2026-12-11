@@ -21,6 +21,7 @@ from app.db.boards import BoardNotFound, BoardStore
 from app.db.database import connect, migrate
 from app.db.directory import Directory
 from app.db.tasks import InvalidReference, TaskNotFound, TaskStore
+from app.markdown import render_markdown
 from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
 from app.services.ports import FileStorage, LoginTaken, StorageError, Unauthorized
@@ -29,6 +30,7 @@ from app.task_schemas import STATUSES, Identifier
 
 WEB = Path(__file__).parent / "web"
 templates = Jinja2Templates(directory=WEB.parent / "templates")
+templates.env.filters["markdown"] = render_markdown
 logger = logging.getLogger(__name__)
 
 

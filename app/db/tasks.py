@@ -21,6 +21,14 @@ class TaskNotFound(Exception):
     pass
 
 
+class CommentNotFound(Exception):
+    pass
+
+
+class CommentNotEditable(Exception):
+    pass
+
+
 class InvalidReference(Exception):
     pass
 
@@ -60,6 +68,16 @@ def summary(task: Task) -> TaskSummary:
 
 def details(task: Task) -> TaskInfo:
     return TaskInfo(**summary(task).model_dump(), description=task.description)
+
+
+def comment_info(row: Comment) -> CommentInfo:
+    return CommentInfo(
+        id=row.id,
+        author=public_profile(row.author),
+        body=row.body,
+        new_status=row.new_status,
+        created_at=row.created_at.replace(tzinfo=UTC),
+    )
 
 
 def conditions(filters: TaskFilters):
@@ -219,34 +237,41 @@ class TaskStore:
             .order_by(Comment.created_at, Comment.id)
         )
         async with self.sessions() as db:
-            return [
-                CommentInfo(
-                    id=row.id,
-                    author=public_profile(row.author),
-                    body=row.body,
-                    new_status=row.new_status,
-                    created_at=row.created_at.replace(tzinfo=UTC),
-                )
-                for row in await db.scalars(query)
-            ]
+            return [comment_info(row) for row in await db.scalars(query)]
 
     async def comment(self, ref: str, body: str, author_id: int) -> CommentInfo:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
-            now = datetime.now(UTC)
-            task.updated_at = utc_naive(now)
+            task.updated_at = utc_naive(datetime.now(UTC))
             row = Comment(
                 task_id=task.id,
                 body=body,
-                author_id=author_id,
+                author=await db.get(
+                    User, author_id, options=[defer(User.password_hash)]
+                ),
                 created_at=task.updated_at,
             )
             db.add(row)
             await db.flush()
-            return CommentInfo(
-                id=row.id,
-                body=body,
-                author=public_profile(await db.get(User, author_id)),
-                created_at=now,
+            return comment_info(row)
+
+    async def edit_comment(
+        self, ref: str, comment_id: int, body: str, actor_id: int
+    ) -> CommentInfo:
+        async with self.sessions.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            task = await find_task(db, ref)
+            row = await db.scalar(
+                select(Comment)
+                .options(joinedload(Comment.author).defer(User.password_hash))
+                .where(Comment.id == comment_id, Comment.task_id == task.id)
             )
+            if row is None:
+                raise CommentNotFound
+            if row.author_id != actor_id or row.new_status is not None:
+                raise CommentNotEditable
+            if row.body != body:
+                row.body = body
+                task.updated_at = utc_naive(datetime.now(UTC))
+            return comment_info(row)

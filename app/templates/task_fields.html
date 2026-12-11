@@ -6,9 +6,13 @@
   <div class="tags">{% for tag in tags %}<span>{{ tag }}</span>{% endfor %}</div>
 {% endmacro %}
 
+{% macro pencil_icon() %}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></svg>
+{% endmacro %}
+
 {% macro edit(field, label) %}
   <button class="quiet pencil" data-open="{{ field }}-dialog" aria-label="Изменить {{ label }}" title="Изменить {{ label }}">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></svg>
+    {{ pencil_icon() }}
   </button>
 {% endmacro %}
 

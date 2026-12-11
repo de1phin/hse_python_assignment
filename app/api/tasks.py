@@ -1,11 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.accounts import Current
+from app.db.tasks import CommentNotEditable, CommentNotFound
 from app.task_schemas import (
-    CommentCreate,
+    CommentBody,
     CommentInfo,
+    Identifier,
     TaskCreate,
     TaskEdit,
     TaskFilters,
@@ -50,6 +52,24 @@ async def list_comments(
 
 @router.post("/{ref}/comments", status_code=201)
 async def comment(
-    ref: str, data: CommentCreate, request: Request, viewer: Current
+    ref: str, data: CommentBody, request: Request, viewer: Current
 ) -> CommentInfo:
     return await request.app.state.tasks.comment(ref, data.body, viewer.id)
+
+
+@router.patch("/{ref}/comments/{comment_id}")
+async def edit_comment(
+    ref: str,
+    comment_id: Identifier,
+    data: CommentBody,
+    request: Request,
+    viewer: Current,
+) -> CommentInfo:
+    try:
+        return await request.app.state.tasks.edit_comment(
+            ref, comment_id, data.body, viewer.id
+        )
+    except CommentNotFound as exc:
+        raise HTTPException(404, "Комментарий не найден.") from exc
+    except CommentNotEditable as exc:
+        raise HTTPException(403, "Этот комментарий нельзя изменить.") from exc

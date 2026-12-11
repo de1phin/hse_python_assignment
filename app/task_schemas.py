@@ -124,7 +124,7 @@ class TaskPage(BaseModel):
     page_size: int
 
 
-class CommentCreate(Input):
+class CommentBody(Input):
     body: Text = Field(min_length=1, max_length=2048, pattern=r"\S")
 
 

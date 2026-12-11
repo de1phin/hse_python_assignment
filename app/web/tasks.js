@@ -56,6 +56,14 @@ async function refreshTask(commentId) {
   if (!response.ok || response.redirected) return location.reload();
   const html = new DOMParser().parseFromString(await response.text(), "text/html");
   const draft = el("comment-form").elements.body.value;
+  for (const form of document.querySelectorAll(".comment-editor:not([hidden])")) {
+    if (form.dataset.id === String(commentId)) continue;
+    const editor = html.getElementById(form.id);
+    if (editor) {
+      editor.hidden = false;
+      editor.elements.body.value = form.elements.body.value;
+    }
+  }
   const scroll = el("discussion").scrollTop;
   el("task").replaceWith(html.getElementById("task"));
   el("comment-form").elements.body.value = draft;
@@ -87,21 +95,48 @@ function setupTask() {
       throw error;
     }
   });
-  const form = el("comment-form");
+  setupComment(el("comment-form"));
+  for (const editor of document.querySelectorAll(".comment-editor")) setupComment(editor);
+}
+
+function setupComment(form) {
+  const id = form.dataset.id;
   const body = form.elements.body;
+  const count = form.querySelector("small");
+  if (id) {
+    const section = form.closest(".comment");
+    const pencil = section.querySelector(".pencil");
+    pencil.onclick = () => {
+      form.hidden = false;
+      body.focus();
+    };
+    const cancel = () => {
+      form.reset();
+      form.hidden = true;
+      form.querySelector("[role=alert]").textContent = "";
+      body.oninput();
+      pencil.focus();
+    };
+    section.querySelector(".comment-actions .quiet").onclick = cancel;
+    section.onkeydown = event => {
+      if (event.key === "Escape" && !form.hidden) cancel();
+    };
+  }
   body.oninput = () => {
     const length = Array.from(body.value).length;
     body.setCustomValidity(length > 2048 ? "Максимум 2048 символов." :
       body.value.trim() ? "" : "Введите комментарий.");
-    el("comment-count").textContent = length + " / 2048";
-    el("comment-count").classList.toggle("danger", length > 2048);
+    count.textContent = length + " / 2048";
+    count.classList.toggle("danger", length > 2048);
   };
   body.oninput();
   form.onsubmit = event => {
     event.preventDefault();
-    run(["post-comment"], "comment-error", async () => {
-      const comment = await api(location.pathname + "/comments", "POST", { body: body.value });
-      body.value = "";
+    const submit = id ? "save-comment-" + id : "post-comment";
+    const path = location.pathname + "/comments" + (id ? "/" + id : "");
+    run([submit], form.querySelector("[role=alert]").id, async () => {
+      const comment = await api(path, id ? "PATCH" : "POST", { body: body.value });
+      if (!id) body.value = "";
       await refreshTask(comment.id);
     });
   };
