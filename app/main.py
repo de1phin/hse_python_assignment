@@ -20,13 +20,14 @@ from app.db.accounts import SqlAccounts
 from app.db.boards import BoardNotFound, BoardStore
 from app.db.database import connect, migrate
 from app.db.directory import Directory
+from app.db.task_links import InvalidLink
 from app.db.tasks import InvalidReference, TaskNotFound, TaskStore
 from app.markdown import render_markdown
 from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
 from app.services.ports import FileStorage, LoginTaken, StorageError, Unauthorized
 from app.storage.local import LocalStorage
-from app.task_schemas import STATUSES, Identifier
+from app.task_schemas import LINK_KINDS, STATUSES, Identifier
 
 WEB = Path(__file__).parent / "web"
 templates = Jinja2Templates(directory=WEB.parent / "templates")
@@ -172,6 +173,7 @@ def create_app(
             )
         context.update(
             task=task,
+            link_kinds=LINK_KINDS,
             users=await app.state.directory.users(),
             comments=await app.state.tasks.comments(task.id),
         )
@@ -250,6 +252,7 @@ def create_app(
     async def task_not_found(_request, _exc):
         return JSONResponse({"detail": "Задача не найдена."}, status_code=404)
 
+    @app.exception_handler(InvalidLink)
     @app.exception_handler(InvalidReference)
     async def unknown_reference(_request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=422)

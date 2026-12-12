@@ -12,6 +12,7 @@ function localTimes() {
 function setupDialogs() {
   const queueId = el("queue") && setupPicker("queue");
   const assigneeId = el("assignee") && setupPicker("assignee");
+  const linkedId = el("link-search") && setupPicker("link-search", { loadOptions: linkedTaskOptions });
   for (const button of document.querySelectorAll("[data-open]")) {
     button.onclick = () => {
       const dialog = el(button.dataset.open);
@@ -19,6 +20,7 @@ function setupDialogs() {
       const error = dialog.querySelector("[role=alert]");
       if (error) error.textContent = "";
       dialog.showModal();
+      if (dialog.id === "link-dialog") setupLinkHint(dialog);
     };
   }
   for (const button of document.querySelectorAll("[data-close]")) {
@@ -42,6 +44,10 @@ function setupDialogs() {
         if (field === "create") {
           const task = await api("/tasks", "POST", data);
           location.assign("/tasks/" + task.key);
+        } else if (field === "link") {
+          const id = linkedId();
+          if (!id) throw new Error("Выберите задачу из подсказок.");
+          await saveTaskLink(id, data.kind);
         } else {
           await api(location.pathname, "PATCH", data);
           await refreshTask();
@@ -49,6 +55,46 @@ function setupDialogs() {
       });
     };
   }
+}
+
+function setupLinkHint(dialog) {
+  const search = el("link-search");
+  const kind = dialog.querySelector("select");
+  const key = el("task").dataset.key;
+  const hints = {
+    parent: "Выбранная задача станет родительской для " + key + ".",
+    subtask: "Выбранная задача станет подзадачей " + key + ".",
+    blocks: key + " блокирует выбранную задачу.",
+    waits_for: key + " ожидает выполнения выбранной задачи.",
+    related: "Связь будет одинаковой в обеих задачах.",
+  };
+  kind.onchange = () => { el("link-hint").textContent = hints[kind.value]; };
+  kind.onchange();
+  dialog.oninput = () => { el("link-error").textContent = ""; };
+  search.focus();
+}
+
+async function linkedTaskOptions(q) {
+  const items = await api(location.pathname + "/link-options?" + new URLSearchParams({ q }));
+  return items.map(item => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.tabIndex = -1;
+    option.setAttribute("role", "option");
+    option.dataset.id = item.id;
+    option.dataset.value = item.key + " — " + item.title;
+    const title = document.createElement("span");
+    title.textContent = item.title;
+    option.append(item.key + " ", title);
+    return option;
+  });
+}
+
+async function saveTaskLink(id, kind) {
+  const path = location.pathname + "/links/" + id;
+  if (kind === "remove") await api(path, "DELETE");
+  else await api(path, "PUT", { kind });
+  await refreshTask();
 }
 
 async function refreshTask(commentId) {
@@ -97,6 +143,18 @@ function setupTask() {
   });
   setupComment(el("comment-form"));
   for (const editor of document.querySelectorAll(".comment-editor")) setupComment(editor);
+  el("task-links").onchange = event => {
+    const select = event.target;
+    select.disabled = true;
+    run([], "links-error", async () => {
+      try {
+        await saveTaskLink(select.dataset.id, select.value);
+      } finally {
+        select.value = select.querySelector("[selected]").value;
+        select.disabled = false;
+      }
+    });
+  };
 }
 
 function setupComment(form) {

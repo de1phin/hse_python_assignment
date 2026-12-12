@@ -167,14 +167,14 @@ function setupBoard(view) {
     }
   };
 
-  setupBoardFilters(view, dialog, refresh);
+  setupBoardFilters(dialog, refresh);
   scheduleArchive();
   window.addEventListener("pageshow", event => {
     if (event.persisted) refresh();
   });
 }
 
-function setupBoardFilters(view, dialog, refresh) {
+function setupBoardFilters(dialog, refresh) {
   const form = el("filter-form");
   const days = form.elements.archive_days;
   const queues = el("queue-options");
@@ -233,7 +233,7 @@ function setupBoardFilters(view, dialog, refresh) {
       }
       days.value = saved.archive_days;
       limitChoices();
-      const reason = error instanceof TypeError ? "Не удалось сохранить фильтры." : error.message;
+      const reason = error instanceof TypeError ? "Не удалось сохранить настройки." : error.message;
       message(reason + " Восстановлены сохранённые настройки.", true);
       return false;
     }
@@ -311,18 +311,6 @@ function setupBoardFilters(view, dialog, refresh) {
     el("save-state").textContent = "";
     el("board-feedback").textContent = "";
     dialog.showModal();
-  };
-  view.onclick = event => {
-    const button = event.target.closest("button[data-field]");
-    if (button) {
-      const box = form.querySelector('input[name="' + button.dataset.field + '"][value="' + button.value + '"]');
-      box.checked = false;
-      limitChoices();
-      save();
-    } else if (event.target.id === "archive-filter") {
-      el("filters").click();
-      days.focus();
-    }
   };
   el("reset-filters").onclick = () => {
     for (const box of form.querySelectorAll(":checked")) box.checked = false;

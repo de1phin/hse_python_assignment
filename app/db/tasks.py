@@ -6,13 +6,16 @@ from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 
 from app.db.directory import public_profile
 from app.db.models import Comment, Queue, Task, TaskTag, User
+from app.db.task_links import change_link, other_tasks, task_links
 from app.task_schemas import (
     CommentInfo,
+    LinkKind,
     TaskCreate,
     TaskEdit,
     TaskFilters,
     TaskInfo,
     TaskPage,
+    TaskRef,
     TaskSummary,
 )
 
@@ -66,8 +69,12 @@ def summary(task: Task) -> TaskSummary:
     )
 
 
-def details(task: Task) -> TaskInfo:
-    return TaskInfo(**summary(task).model_dump(), description=task.description)
+async def details(db: AsyncSession, task: Task) -> TaskInfo:
+    return TaskInfo(
+        **summary(task).model_dump(),
+        description=task.description,
+        links=await task_links(db, task.id),
+    )
 
 
 def comment_info(row: Comment) -> CommentInfo:
@@ -109,16 +116,25 @@ def conditions(filters: TaskFilters):
         yield date < utc_naive(filters.until)
 
 
-async def find_task(db: AsyncSession, ref: str) -> Task:
-    query = task_query()
+def task_reference(ref: str):
     if ref.isascii() and ref.isdigit() and len(ref) <= 18:
-        query = query.where(Task.id == int(ref))
-    else:
-        prefix, _, number = ref.upper().partition("-")
-        if not number.isascii() or not number.isdigit() or len(number) > 18:
-            raise TaskNotFound
-        query = query.where(Queue.name == prefix, Task.number == int(number))
-    task = await db.scalar(query)
+        return Task.id == int(ref)
+    prefix, _, number = ref.upper().partition("-")
+    if not number.isascii() or not number.isdigit() or len(number) > 18:
+        raise TaskNotFound
+    return (Queue.name == prefix) & (Task.number == int(number))
+
+
+async def find_task_id(db: AsyncSession, ref: str) -> int:
+    query = select(Task.id).join(Task.queue).where(task_reference(ref))
+    task_id = await db.scalar(query)
+    if task_id is None:
+        raise TaskNotFound
+    return task_id
+
+
+async def find_task(db: AsyncSession, ref: str) -> Task:
+    task = await db.scalar(task_query().where(task_reference(ref)))
     if task is None:
         raise TaskNotFound
     return task
@@ -161,7 +177,41 @@ class TaskStore:
 
     async def get(self, ref: str) -> TaskInfo:
         async with self.sessions() as db:
-            return details(await find_task(db, ref))
+            return await details(db, await find_task(db, ref))
+
+    async def link_options(self, ref: str, q: str) -> list[TaskRef]:
+        async with self.sessions() as db:
+            task_id = await find_task_id(db, ref)
+            q = q.strip()
+            if not q:
+                return []
+            key = Queue.name + "-" + cast(Task.number, String)
+            query = (
+                select(Task.id, key, Task.title)
+                .join(Task.queue)
+                .where(
+                    Task.id != task_id,
+                    Task.id.not_in(other_tasks(task_id)),
+                    *conditions(TaskFilters(q=q)),
+                )
+                .order_by((key == q.upper()).desc(), Task.id.desc())
+                .limit(5)
+            )
+            return [
+                TaskRef(id=row_id, key=key, title=title)
+                for row_id, key, title in await db.execute(query)
+            ]
+
+    async def set_link(self, ref: str, other_id: int, kind: LinkKind | None) -> None:
+        async with self.sessions.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            task_id = await find_task_id(db, ref)
+            if await change_link(db, task_id, other_id, kind):
+                await db.execute(
+                    update(Task)
+                    .where(Task.id.in_([task_id, other_id]))
+                    .values(updated_at=utc_naive(datetime.now(UTC)))
+                )
 
     async def create(self, data: TaskCreate, author_id: int) -> TaskInfo:
         async with self.sessions.begin() as db:
@@ -191,7 +241,7 @@ class TaskStore:
             )
             db.add(task)
             await db.flush()
-            return details(await find_task(db, str(task.id)))
+            return await details(db, await find_task(db, str(task.id)))
 
     async def edit(self, ref: str, data: TaskEdit, actor_id: int) -> TaskInfo:
         async with self.sessions.begin() as db:
@@ -227,7 +277,7 @@ class TaskStore:
                 await db.flush()
                 db.expire(task)
                 task = await find_task(db, ref)
-            return details(task)
+            return await details(db, task)
 
     async def comments(self, task_id: int) -> list[CommentInfo]:
         query = (

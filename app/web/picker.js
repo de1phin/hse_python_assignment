@@ -1,17 +1,18 @@
 "use strict";
 
-function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
+function setupPicker(id, { onChoose, selected, allowUnassigned = false, loadOptions } = {}) {
   const input = el(id);
   const picker = input.closest(".picker");
   const list = picker.querySelector(".suggestions");
   const empty = list.querySelector("p");
-  const buttons = el(input.dataset.source).content.querySelectorAll("button");
+  const buttons = loadOptions ? [] : el(input.dataset.source).content.querySelectorAll("button");
   const options = Array.from(buttons, button => {
     const { value, name } = button.dataset;
     const words = name ? [value, name, ...name.split(/\s+/)] : [value];
     return { button, words: words.map(word => word.toLowerCase()) };
   });
   let matches = [], index = -1;
+  let timer, revision = 0, chosen;
 
   function query() {
     const text = input.value.trim().toLowerCase();
@@ -19,6 +20,8 @@ function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
   }
 
   function close() {
+    clearTimeout(timer);
+    revision++;
     list.hidden = true;
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
@@ -32,16 +35,33 @@ function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
       if (allowUnassigned) suggest();
     } else {
       input.value = option.dataset.value;
+      chosen = option.dataset;
     }
     input.focus();
   }
   function suggest() {
     const prefix = query();
+    close();
     const showUnassigned = allowUnassigned && !selected?.has("none");
-    if (!prefix && !showUnassigned) return close();
+    if (!prefix && !showUnassigned) return;
     matches = [];
     index = -1;
-    input.removeAttribute("aria-activedescendant");
+    if (loadOptions) {
+      const current = revision;
+      timer = setTimeout(async () => {
+        try {
+          const items = await loadOptions(prefix);
+          if (current !== revision) return;
+          matches = items;
+          empty.textContent = "Нет совпадений";
+        } catch {
+          if (current !== revision) return;
+          empty.textContent = "Не удалось загрузить подсказки.";
+        }
+        show();
+      }, 180);
+      return;
+    }
     if (!prefix) {
       const option = document.createElement("button");
       option.type = "button";
@@ -58,6 +78,9 @@ function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
         if (matches.length === 5) break;
       }
     }
+    show();
+  }
+  function show() {
     for (const option of matches) {
       option.id = id + "-option-" + option.dataset.id;
       option.setAttribute("aria-selected", "false");
@@ -69,9 +92,12 @@ function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
   }
   input.onfocus = () => {
     input.select();
-    if (onChoose) suggest();
+    if (onChoose || (loadOptions && !chosen)) suggest();
   };
-  input.oninput = suggest;
+  input.oninput = () => {
+    chosen = null;
+    suggest();
+  };
   input.onkeydown = event => {
     if (list.hidden) return;
     if (event.key === "Escape") {
@@ -95,8 +121,12 @@ function setupPicker(id, { onChoose, selected, allowUnassigned = false } = {}) {
     if (option) choose(option);
   };
   input.onblur = close;
-  input.form?.addEventListener("reset", close);
+  input.form?.addEventListener("reset", () => {
+    chosen = null;
+    close();
+  });
   return () => {
+    if (loadOptions) return chosen ? Number(chosen.id) : null;
     const value = query();
     if (!value && !input.required) return null;
     const match = options.find(option => option.words[0] === value);

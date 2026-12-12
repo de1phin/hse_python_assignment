@@ -100,11 +100,32 @@ class TaskFilters(Input):
         return self
 
 
-class TaskSummary(BaseModel):
+LinkKind = Literal["parent", "subtask", "blocks", "waits_for", "related"]
+LINK_KINDS = {
+    "parent": "Родительская задача",
+    "subtask": "Подзадача",
+    "blocks": "Блокирует",
+    "waits_for": "Ожидает",
+    "related": "Связана",
+}
+
+
+class LinkInput(Input):
+    kind: LinkKind
+
+
+class TaskRef(BaseModel):
     id: int
     key: str
-    queue_id: int
     title: str
+
+
+class LinkInfo(TaskRef):
+    kind: LinkKind
+
+
+class TaskSummary(TaskRef):
+    queue_id: int
     author: Profile
     assignee: Profile | None
     status: Status
@@ -115,6 +136,7 @@ class TaskSummary(BaseModel):
 
 class TaskInfo(TaskSummary):
     description: str
+    links: list[LinkInfo]
 
 
 class TaskPage(BaseModel):

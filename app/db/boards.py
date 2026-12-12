@@ -3,19 +3,20 @@ from math import ceil
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-from sqlalchemy.orm import defer, joinedload, selectinload
+from sqlalchemy.orm import aliased, defer, joinedload, selectinload
 
 from app.board_schemas import (
     BoardColumn,
     BoardCreate,
     BoardFilters,
     BoardInfo,
+    BoardTicket,
     BoardView,
 )
 from app.db.directory import public_profile
-from app.db.models import Board, BoardTag, Queue, Task, User
+from app.db.models import Board, BoardTag, Queue, Task, TaskLink, User
 from app.db.tasks import InvalidReference, conditions, summary, task_query, utc_naive
-from app.task_schemas import TaskFilters
+from app.task_schemas import TaskFilters, TaskRef
 
 FINISHED = ("done", "cancelled")
 COLUMNS = {
@@ -107,9 +108,18 @@ class BoardStore:
             board = await find_board(db, board_id)
             info = board_info(board)
             filters = TaskFilters(queue_id=info.queue_ids, tag=info.tags)
+            parent = aliased(Task)
+            parent_queue = aliased(Queue)
             query = (
                 task_query()
                 .options(defer(Task.description))
+                .outerjoin(
+                    TaskLink,
+                    (TaskLink.source_id == Task.id) & (TaskLink.kind == "parent"),
+                )
+                .outerjoin(parent, parent.id == TaskLink.target_id)
+                .outerjoin(parent_queue, parent_queue.id == parent.queue_id)
+                .add_columns(parent.id, parent_queue.name, parent.number, parent.title)
                 .where(*conditions(filters))
             )
             now = utc_naive(datetime.now(UTC))
@@ -126,10 +136,17 @@ class BoardStore:
                 for status in statuses
             }
             refresh_after = None
-            for task in await db.scalars(
+            rows = await db.execute(
                 query.order_by(Task.updated_at.desc(), Task.id.desc())
-            ):
-                by_status[task.status].items.append(summary(task))
+            )
+            for task, parent_id, prefix, number, title in rows:
+                parent_ref = None
+                if parent_id is not None:
+                    parent_ref = TaskRef(
+                        id=parent_id, key=f"{prefix}-{number}", title=title
+                    )
+                ticket = BoardTicket(**summary(task).model_dump(), parent=parent_ref)
+                by_status[task.status].items.append(ticket)
                 if task.status in FINISHED:
                     elapsed = (now - task.status_changed_at).total_seconds()
                     remaining = ceil(board.archive_days * 86400 - elapsed)

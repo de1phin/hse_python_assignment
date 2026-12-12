@@ -3,7 +3,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.schemas import Input, Profile
-from app.task_schemas import Identifier, Tag, TaskSummary, Text, check_text
+from app.task_schemas import Identifier, Tag, TaskRef, TaskSummary, Text, check_text
 
 
 class BoardFilters(Input):
@@ -32,9 +32,13 @@ class BoardInfo(BaseModel):
     archive_days: int
 
 
+class BoardTicket(TaskSummary):
+    parent: TaskRef | None
+
+
 class BoardColumn(BaseModel):
     name: str
-    items: list[TaskSummary] = Field(default_factory=list)
+    items: list[BoardTicket] = Field(default_factory=list)
 
 
 class BoardView(BoardInfo):

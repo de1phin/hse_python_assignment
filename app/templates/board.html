@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "task_fields.html" import filters_button %}
 {% block title %}{{ board.name if board else 'Доска не найдена' }}{% endblock %}
 {% block content %}
 <a class="back-boards" href="/boards">← Доски</a>
@@ -9,7 +8,12 @@
 <section class="board-view">
   <div class="board-heading">
     <h1>{{ board.name }}</h1>
-    {{ filters_button() }}
+    <button id="filters" class="secondary" aria-haspopup="dialog" aria-controls="filter-dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>
+      </svg>
+      Настройки
+    </button>
   </div>
   <p class="board-description">{{ board.description }}</p>
   <p id="board-feedback" role="status"></p>
@@ -18,7 +22,7 @@
 <dialog id="filter-dialog" aria-labelledby="filter-heading">
   <form id="filter-form" method="post">
     <div class="dialog-header">
-      <h2 id="filter-heading">Фильтры доски</h2>
+      <h2 id="filter-heading">Настройки доски</h2>
       <button type="button" class="quiet" id="close-filters" aria-label="Закрыть">✕</button>
     </div>
     <p>Настройки общие для всех пользователей доски.</p>

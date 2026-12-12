@@ -8,11 +8,13 @@ from app.task_schemas import (
     CommentBody,
     CommentInfo,
     Identifier,
+    LinkInput,
     TaskCreate,
     TaskEdit,
     TaskFilters,
     TaskInfo,
     TaskPage,
+    TaskRef,
 )
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["Задачи"])
@@ -39,6 +41,27 @@ async def edit_task(
     ref: str, data: TaskEdit, request: Request, viewer: Current
 ) -> TaskInfo:
     return await request.app.state.tasks.edit(ref, data, viewer.id)
+
+
+@router.get("/{ref}/link-options")
+async def link_options(
+    ref: str, request: Request, viewer: Current, q: str = ""
+) -> list[TaskRef]:
+    return await request.app.state.tasks.link_options(ref, q)
+
+
+@router.put("/{ref}/links/{other_id}", status_code=204)
+async def set_link(
+    ref: str, other_id: Identifier, data: LinkInput, request: Request, viewer: Current
+) -> None:
+    await request.app.state.tasks.set_link(ref, other_id, data.kind)
+
+
+@router.delete("/{ref}/links/{other_id}", status_code=204)
+async def remove_link(
+    ref: str, other_id: Identifier, request: Request, viewer: Current
+) -> None:
+    await request.app.state.tasks.set_link(ref, other_id, None)
 
 
 @router.get("/{ref}/comments")

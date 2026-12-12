@@ -94,13 +94,13 @@
   {{ picker('queue', 'queue-options', label, 'Начните вводить название', selected.name if selected else '', required=not multiple) }}
 {% endmacro %}
 
-{% macro filters_button() %}
-<button id="filters" class="secondary" data-open="filter-dialog">
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>
-  </svg>
-  Фильтры
-</button>
+{% macro link_select(kinds, link=none) %}
+<select name="kind" {% if link %}data-id="{{ link.id }}" aria-label="Вид связи с {{ link.key }}"{% endif %}>
+  {% for kind, label in kinds.items() %}
+  <option value="{{ kind }}" {% if kind == (link.kind if link else 'related') %}selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+  {% if link %}<option value="remove">Убрать связь</option>{% endif %}
+</select>
 {% endmacro %}
 
 {% macro status_input(item, statuses, on_board=false) %}

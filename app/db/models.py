@@ -4,10 +4,12 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     ForeignKey,
+    Index,
     String,
     Table,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -88,6 +90,30 @@ class Task(Base):
     )
     tags: Mapped[list["TaskTag"]] = relationship(
         cascade="all, delete-orphan", lazy="raise", order_by="TaskTag.tag"
+    )
+
+
+class TaskLink(Base):
+    __tablename__ = "task_links"
+
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    target_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))
+
+    __table_args__ = (
+        CheckConstraint("source_id <> target_id"),
+        CheckConstraint("kind IN ('parent', 'blocks', 'related')"),
+        Index("uq_task_parent", source_id, unique=True, sqlite_where=kind == "parent"),
+        Index(
+            "uq_task_pair",
+            func.min(source_id, target_id),
+            func.max(source_id, target_id),
+            unique=True,
+        ),
     )
 
 

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "directory.html" import person %}
+{% from "task_fields.html" import link_select, picker %}
 {% from "task_fields.html" import edit, editor, pencil_icon, title_input, description_input, tags_input, assignee_input, timestamp, badges, status_input, picker_sources %}
 {% block title %}{{ task.key if task else 'Задача не найдена' }}{% endblock %}
 {% block content %}
@@ -24,6 +25,19 @@
         {% if task.description %}<div class="prose">{{ task.description|markdown }}</div>
         {% else %}<p>Нет описания</p>{% endif %}
       </div>
+      <section id="task-links" aria-labelledby="links-title">
+        <div class="links-heading">
+          <h2 id="links-title">Связи <span class="count">{{ task.links|length }}</span></h2>
+          <button type="button" class="link" data-open="link-dialog">+ Добавить связь</button>
+        </div>
+        {% for link in task.links %}
+        <div class="linked-task">
+          {{ link_select(link_kinds, link) }}
+          <a href="/tasks/{{ link.key }}"><span>{{ link.key }}</span> {{ link.title }}</a>
+        </div>
+        {% endfor %}
+        <p id="links-error" role="alert"></p>
+      </section>
       <h2>Комментарии <span class="count">{{ comments|length }}</span></h2>
       <form id="comment-form" method="post">
         <textarea name="body" rows="3" placeholder="Напишите комментарий" aria-label="Комментарий" required></textarea>
@@ -92,6 +106,11 @@
   </div>
   {% call editor('title', 'Изменить название') %}{{ title_input(task.title) }}{% endcall %}
   {% call editor('description', 'Изменить описание') %}{{ description_input(task.description, 8) }}{% endcall %}
+  {% call editor('link', 'Добавить связь', 'Добавить') %}
+    <label>Вид связи {{ link_select(link_kinds) }}</label>
+    <p id="link-hint"></p>
+    {{ picker('link-search', '', 'Задача', 'Ключ или название задачи', required=true) }}
+  {% endcall %}
   {{ picker_sources(users=users) }}
   {% call editor('assignee', 'Изменить исполнителя') %}{{ assignee_input(task.assignee) }}{% endcall %}
   {% call editor('tags', 'Изменить теги') %}{{ tags_input(task.tags) }}{% endcall %}

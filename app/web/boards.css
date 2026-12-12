@@ -1,4 +1,4 @@
-#new-board, .tag-entry, .choices, .board-details, .lane h2, .ticket-heading {
+#new-board, .tag-entry, .choices, .lane h2, .ticket-heading {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -33,15 +33,7 @@
 .back-boards:hover { text-decoration: underline; }
 .board-view h1, .board-description { overflow-wrap: anywhere; }
 .board-description { margin-top: 7px; white-space: pre-wrap; }
-.board-details { flex-wrap: wrap; margin: 15px 0 22px; }
-.board-details span {
-  overflow-wrap: anywhere;
-  padding: 4px 9px;
-  font-size: 13px;
-  color: #485e7f;
-  background: #e7edf8;
-  border-radius: 7px;
-}
+#board-content { margin-top: 20px; }
 .columns {
   display: grid;
   grid-template-columns: repeat(4, minmax(238px, 1fr));
@@ -66,9 +58,10 @@
 .lane .count { margin-left: auto; font-size: 12px; padding: 2px 7px; background: #dce6f5; }
 .no-tickets { padding: 26px 0; font-size: 13px; text-align: center; }
 .ticket {
+  --inset: 14px;
   scroll-margin-top: calc(var(--top) + 14px);
   background: white;
-  padding: 14px;
+  padding: var(--inset);
   border-radius: 11px;
   position: relative;
   border: 1px solid #dae3f0;
@@ -76,6 +69,23 @@
 }
 .ticket + .ticket { margin-top: 10px; }
 .ticket:hover { border-color: #9cb9ed; }
+.ticket-parent {
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 10px;
+  padding: 4px var(--inset);
+  border-radius: 10px 10px 0 0;
+  background: #dce8fd;
+  color: #345991;
+  font-size: 12px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ticket-parent:hover { background: #ccdefd; color: var(--blue); }
 .ticket h3 a { text-decoration: none; color: inherit; }
 .ticket h3 a::after { content: ""; position: absolute; inset: 0; }
 .ticket-heading { justify-content: space-between; flex-wrap: wrap; }
@@ -92,7 +102,7 @@
   #new-board { width: 100%; justify-content: center; }
   .columns { grid-template-columns: repeat(4, 94%); gap: 9px; }
   .lane h2 { font-size: 14px; }
-  .ticket { padding: 11px; }
+  .ticket { --inset: 11px; }
 }
 
 .board-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
