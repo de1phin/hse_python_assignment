@@ -107,10 +107,10 @@ function setupBoard(view) {
     if (seconds) archiveTimer = setTimeout(refresh, Math.min(seconds * 1000, 2147483647));
   }
 
-  async function refresh(key) {
+  async function refresh(key, assignee) {
     const current = ++revision;
     try {
-      const response = await fetch(location.pathname, { headers: { "X-Board-Content": "1" } });
+      const response = await fetch(location.href, { headers: { "X-Board-Content": "1" } });
       if (response.redirected) return location.replace("/");
       if (!response.ok) throw new Error();
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -121,7 +121,8 @@ function setupBoard(view) {
       next.querySelector(".columns").scrollLeft = left;
       scheduleArchive();
       if (key && !dialog.open) {
-        const status = next.querySelector('select[data-key="' + key + '"]');
+        const row = assignee && next.querySelector('[data-assignee="' + assignee + '"]');
+        const status = (row || next).querySelector('select[data-key="' + key + '"]');
         if (status) {
           status.focus({ preventScroll: true });
           status.closest(".ticket").scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -138,7 +139,7 @@ function setupBoard(view) {
       retry.textContent = "Повторить";
       retry.onclick = () => {
         feedback.textContent = "";
-        refresh(key);
+        refresh(key, assignee);
       };
       feedback.append(retry);
     }
@@ -148,6 +149,7 @@ function setupBoard(view) {
     const status = event.target;
     if (!status.matches("select.status")) return;
     const key = status.dataset.key;
+    const assignee = status.closest(".assignee-row")?.dataset.assignee;
     const previous = status.querySelector("[selected]").value;
     if (status.value === previous) return;
     feedback.textContent = "";
@@ -157,7 +159,7 @@ function setupBoard(view) {
       const task = await api("/tasks/" + key, "PATCH", { status: status.value });
       status.className = "status " + task.status;
       for (const option of status.options) option.defaultSelected = option.value === task.status;
-      await refresh(key);
+      await refresh(key, assignee);
     } catch (error) {
       status.value = previous;
       feedback.classList.add("danger");
@@ -175,6 +177,7 @@ function setupBoard(view) {
 }
 
 function setupBoardFilters(dialog, refresh) {
+  const columns = setupBoardColumns();
   const form = el("filter-form");
   const days = form.elements.archive_days;
   const queues = el("queue-options");
@@ -188,7 +191,7 @@ function setupBoardFilters(dialog, refresh) {
   });
   let saved = snapshot();
   let confirming = false;
-  let timer, saving;
+  let timer, saving, pendingColumns;
 
   function message(text, failed = false) {
     const state = el(dialog.open ? "save-state" : "board-feedback");
@@ -215,18 +218,21 @@ function setupBoardFilters(dialog, refresh) {
           if (field === "tags" && keepTags) continue;
           if (JSON.stringify(values[field]) !== JSON.stringify(saved[field])) changes[field] = values[field];
         }
+        if (pendingColumns) changes.columns = pendingColumns;
         if (!Object.keys(changes).length) {
-          if (dialog.open) message(keepTags ? "Нажмите «Готово», чтобы убрать снятые теги." : "Сохранено");
+          if (dialog.open) message(keepTags ? "Нажмите «Готово», чтобы убрать снятые теги." : "Фильтры сохранены");
           return true;
         }
         message("Сохраняем…");
         await api(location.pathname, "PATCH", changes);
+        if (changes.columns) pendingColumns = null;
         Object.assign(saved, changes);
         if (!dialog.open) message("");
         await refresh();
       }
       return false;
     } catch (error) {
+      pendingColumns = null;
       for (const box of form.querySelectorAll("input[type=checkbox]")) {
         const value = box.name === "queue_ids" ? Number(box.value) : box.value;
         box.checked = saved[box.name].includes(value);
@@ -305,6 +311,7 @@ function setupBoardFilters(dialog, refresh) {
     searchQueues();
   }
   el("filters").onclick = () => {
+    columns.open();
     for (const box of tags.querySelectorAll("input:not(:checked)")) box.closest("label").remove();
     clearSearch();
     limitChoices();
@@ -313,18 +320,27 @@ function setupBoardFilters(dialog, refresh) {
     dialog.showModal();
   };
   el("reset-filters").onclick = () => {
-    for (const box of form.querySelectorAll(":checked")) box.checked = false;
+    if (columns.active()) return columns.reset();
+    for (const box of form.querySelectorAll("input:checked")) box.checked = false;
     clearSearch();
     days.value = "7";
     changed();
   };
   form.onsubmit = async event => {
     event.preventDefault();
+    if (confirming) return;
+    const layout = columns.changes();
+    if (layout === false) return;
+    pendingColumns = layout;
     confirming = true;
+    el("apply-filters").disabled = true;
     if (await save()) dialog.close();
+    el("apply-filters").disabled = false;
     confirming = false;
   };
   function dismiss() {
+    if (confirming) return;
+    columns.open();
     if (!days.validity.valid) days.value = saved.archive_days;
     if (saved.tags.some(value => !selected(tags).includes(value))) {
       for (const box of tags.querySelectorAll("input")) box.checked = saved.tags.includes(box.value);

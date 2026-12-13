@@ -53,7 +53,10 @@ function setupList() {
   const params = new URLSearchParams(location.search);
   const active = el("active-filters");
   const direction = el("direction");
-  const statuses = document.querySelectorAll(".status-choice input");
+  const choices = document.querySelectorAll(".status-choice input");
+  const choiceLabels = name => new Map(Array.from(choices)
+    .filter(box => box.name === name)
+    .map(box => [box.value, box.parentElement.textContent.trim()]));
   const names = source => new Map(Array.from(
     el(source).content.querySelectorAll("button"),
     option => [option.dataset.id, option.textContent.trim()]
@@ -64,7 +67,8 @@ function setupList() {
     queue_id: queues,
     author_id: people,
     assignee_id: new Map([...people, ["none", "Не указан"]]),
-    status: new Map(Array.from(statuses, box => [box.value, box.parentElement.textContent.trim()])),
+    status: choiceLabels("status"),
+    type: choiceLabels("type"),
   };
   let timer, controller;
 
@@ -112,7 +116,7 @@ function setupList() {
         chip(label + " · " + (labels[name]?.get(value) || value), name, value);
       }
     }
-    for (const box of statuses) box.checked = params.has("status", box.value);
+    for (const box of choices) box.checked = params.has(box.name, box.value);
     for (const id of ["since", "until"]) {
       el(id).value = "";
       if (!params.has(id)) continue;
@@ -123,13 +127,13 @@ function setupList() {
       chip((id === "since" ? "С " : "По ") + date.toLocaleDateString("ru-RU"), id);
     }
     el("until").min = el("since").value;
-    el("date-field").textContent = el("sort").value === "created_at" ? "Дата создания" : "Дата обновления";
+    el("date-field").textContent = el("sort").value === "updated_at" ? "Дата обновления" : "Дата создания";
     if (active.childElementCount) {
       const reset = document.createElement("button");
       reset.id = "clear-task-filters";
       reset.textContent = "Сбросить";
       reset.onclick = () => {
-        for (const name of ["queue_id", "author_id", "assignee_id", "tag", "status", "since", "until"]) {
+        for (const name of ["queue_id", "author_id", "assignee_id", "tag", "status", "type", "since", "until"]) {
           params.delete(name);
         }
         apply();
@@ -167,10 +171,10 @@ function setupList() {
       },
     });
   }
-  for (const box of statuses) {
+  for (const box of choices) {
     box.onchange = () => {
-      if (box.checked) params.append("status", box.value);
-      else params.delete("status", box.value);
+      if (box.checked) params.append(box.name, box.value);
+      else params.delete(box.name, box.value);
       apply();
     };
   }

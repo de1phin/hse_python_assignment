@@ -12,19 +12,24 @@ from app.board_schemas import (
     BoardInfo,
     BoardTicket,
     BoardView,
+    ColumnConfig,
+    default_columns,
 )
 from app.db.directory import public_profile
-from app.db.models import Board, BoardTag, Queue, Task, TaskLink, User
+from app.db.models import (
+    Board,
+    BoardLane,
+    BoardStatus,
+    BoardTag,
+    Queue,
+    Task,
+    TaskLink,
+    User,
+)
 from app.db.tasks import InvalidReference, conditions, summary, task_query, utc_naive
-from app.task_schemas import TaskFilters, TaskRef
+from app.task_schemas import STATUSES, TaskFilters, TaskRef
 
 FINISHED = ("done", "cancelled")
-COLUMNS = {
-    "Ожидает выполнения": ("backlog", "todo"),
-    "В работе": ("in_progress", "testing", "review"),
-    "Ждет выкладки": ("deploying",),
-    "Завершены": FINISHED,
-}
 
 
 class BoardNotFound(Exception):
@@ -36,10 +41,19 @@ def board_query():
         joinedload(Board.author).defer(User.password_hash),
         selectinload(Board.queues),
         selectinload(Board.tags),
+        selectinload(Board.columns).joinedload(BoardLane.statuses),
     )
 
 
 def board_info(board: Board) -> BoardInfo:
+    columns = []
+    for lane in board.columns:
+        assigned = {item.status for item in lane.statuses}
+        columns.append(
+            ColumnConfig(
+                name=lane.name, statuses=[s for s in STATUSES if s in assigned]
+            )
+        )
     return BoardInfo(
         id=board.id,
         name=board.name,
@@ -49,6 +63,7 @@ def board_info(board: Board) -> BoardInfo:
         queue_names=[q.name for q in board.queues],
         tags=[item.tag for item in board.tags],
         archive_days=board.archive_days,
+        columns=columns or default_columns(),
     )
 
 
@@ -73,6 +88,19 @@ async def apply_filters(db: AsyncSession, board: Board, data: BoardFilters) -> N
         board.tags = [BoardTag(tag=tag) for tag in sorted(set(data.tags))]
     if "archive_days" in data.model_fields_set:
         board.archive_days = data.archive_days
+    if "columns" in data.model_fields_set:
+        # Освобождаем имена и позиции до перестановки в той же транзакции.
+        if board.columns:
+            board.columns.clear()
+            await db.flush()
+        board.columns = [
+            BoardLane(
+                position=i,
+                name=column.name,
+                statuses=[BoardStatus(status=s) for s in column.statuses],
+            )
+            for i, column in enumerate(data.columns)
+        ]
 
 
 class BoardStore:
@@ -129,11 +157,9 @@ class BoardStore:
                 query = query.where(
                     or_(Task.status.not_in(FINISHED), Task.status_changed_at > cutoff)
                 )
-            columns = {name: BoardColumn(name=name) for name in COLUMNS}
+            columns = [BoardColumn(**c.model_dump()) for c in info.columns]
             by_status = {
-                status: columns[name]
-                for name, statuses in COLUMNS.items()
-                for status in statuses
+                status: column for column in columns for status in column.statuses
             }
             refresh_after = None
             rows = await db.execute(
@@ -153,7 +179,7 @@ class BoardStore:
                     if refresh_after is None or remaining < refresh_after:
                         refresh_after = remaining
             return BoardView(
-                **info.model_dump(),
-                columns=list(columns.values()),
+                **info.model_dump(exclude={"columns"}),
+                columns=columns,
                 refresh_after=refresh_after,
             )

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "task_fields.html" import editor, title_input, description_input, tags_input, assignee_input, queue_input, picker, picker_sources %}
+{% from "task_fields.html" import editor, type_input, type_label, title_input, description_input, tags_input, assignee_input, queue_input, picker, picker_sources %}
 {% block title %}Задачи{% endblock %}
 {% macro dropdown(field, label) %}
 <div class="task-filter" data-field="{{ field }}">
@@ -32,8 +32,8 @@
     {% call dropdown('author_id', 'Автор') %}
       {{ picker('filter-author', 'user-options', 'Автор', 'Имя, фамилия или логин') }}
     {% endcall %}
-    {% call dropdown('assignee_id', 'Исполнитель') %}
-      {{ picker('filter-assignee', 'user-options', 'Исполнитель', 'Имя, фамилия или логин') }}
+    {% call dropdown('assignee_id', 'Исполнители') %}
+      {{ picker('filter-assignee', 'user-options', 'Исполнители', 'Имя, фамилия или логин') }}
     {% endcall %}
     {% call dropdown('tag', 'Теги') %}
       <form id="tag-filter-form">
@@ -52,6 +52,14 @@
       </label>
       {% endfor %}
     {% endcall %}
+    {% call dropdown('type', 'Тип') %}
+      {% for key, label in task_types.items() %}
+      <label class="status-choice">
+        <input type="checkbox" name="type" value="{{ key }}" {% if key in filters.type %}checked{% endif %}>
+        {{ type_label(key) }}
+      </label>
+      {% endfor %}
+    {% endcall %}
     {% call dropdown('period', 'Период') %}
       <form id="period-form">
         <strong id="date-field"></strong>
@@ -64,6 +72,7 @@
       <select id="sort" aria-label="Сортировать">
         <option value="created_at">По дате создания</option>
         <option value="updated_at" {% if filters.sort == 'updated_at' %}selected{% endif %}>По дате обновления</option>
+        <option value="type" {% if filters.sort == 'type' %}selected{% endif %}>По типу</option>
       </select>
       {% set direction = 'По возрастанию' if filters.direction == 'asc' else 'По убыванию' %}
       <button type="button" class="quiet" id="direction" data-value="{{ filters.direction }}" title="{{ direction }}" aria-label="{{ direction }}">
@@ -79,7 +88,7 @@
 {% if queues %}
 {% call editor('create', 'Новая задача', 'Создать') %}
   {% set selected = queues|selectattr('id', 'in', filters.queue_id)|first if filters.queue_id|length == 1 else none %}
-  {{ queue_input(selected) }}
+  <div class="queue-and-type">{{ queue_input(selected) }}{{ type_input() }}</div>
   {{ title_input() }}
   {{ description_input() }}
   {{ assignee_input() }}

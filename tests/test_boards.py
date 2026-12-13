@@ -210,3 +210,123 @@ def test_board_filter_only_lists_selected_tags(client, web):
     html = client.get(path).text
     assert 'name="tags" value="ui"' not in html
     assert html.count('name="tags"') == 1
+
+
+def test_board_columns_are_independent(client, web):
+    a = board(client)
+    b = board(client)
+    task = create(client, web)
+    create(client, web)
+    edit(client, "WEB-2", status="testing")
+    path = f"{BOARDS}/{a['id']}"
+    layout = [
+        {"name": "Проверка", "statuses": ["testing"]},
+        {
+            "name": "Остальные",
+            "statuses": [
+                "backlog",
+                "todo",
+                "in_progress",
+                "review",
+                "deploying",
+                "done",
+                "cancelled",
+            ],
+        },
+    ]
+    data = client.patch(path, json={"columns": layout}).raise_for_status().json()
+    assert data["columns"] == layout
+    assert columns(client, a["id"]) == [["WEB-2"], ["WEB-1"]]
+    assert columns(client, b["id"]) == [["WEB-1"], ["WEB-2"], [], []]
+    assert client.get(TASKS + "/WEB-1").json() == task
+    assert not client.get(TASKS + "/WEB-1/comments").json()
+    assert client.patch(path, json={"archive_days": 0}).json()["columns"] == layout
+    edit(client, "WEB-1", status="done")
+    assert columns(client, a["id"]) == [["WEB-2"], []]
+    login(client, "bob")
+    client.patch(path, json={"columns": layout[::-1]}).raise_for_status()
+    assert columns(client, a["id"]) == [[], ["WEB-2"]]
+    client.patch(path, json={"columns": a["columns"]}).raise_for_status()
+    assert columns(client, a["id"]) == [[], ["WEB-2"], [], []]
+
+
+def test_board_columns_validation(client, web):
+    from app.task_schemas import STATUSES
+
+    all_statuses = list(STATUSES)
+    layout = [{"name": "Все", "statuses": all_statuses}]
+    a = board(client, columns=layout)
+    path = f"{BOARDS}/{a['id']}"
+    assert len(columns(client, a["id"])) == 1
+    for invalid in [
+        [],
+        None,
+        [{"name": " ", "statuses": all_statuses}],
+        [{"name": "X" * 101, "statuses": all_statuses}],
+        [{"name": "Все", "statuses": all_statuses[:-1]}],
+        [{"name": "Все", "statuses": all_statuses[:-1] + ["custom"]}],
+        layout + [{"name": "Пустая", "statuses": []}],
+        layout + [{"name": "Дубль", "statuses": ["done"]}],
+        [
+            {"name": "Все", "statuses": all_statuses[:2]},
+            {"name": " ВСЕ ", "statuses": all_statuses[2:]},
+        ],
+    ]:
+        assert (
+            client.patch(path, json={"columns": invalid, "archive_days": 0}).status_code
+            == 422
+        )
+    assert client.get(BOARDS).json() == [a]
+    maximum = [
+        {"name": name, "statuses": [status]} for status, name in STATUSES.items()
+    ]
+    assert client.patch(path, json={"columns": maximum}).json()["columns"] == maximum
+    assert len(columns(client, a["id"])) == 8
+
+
+def test_board_assignee_rows(client, web):
+    board_id = board(client, queue_ids=[web])["id"]
+    client.patch("/api/v1/me", json={"name": "Яна"}).raise_for_status()
+    alice = create(client, web)["author"]
+    bob = login(client, "bob")
+    client.patch("/api/v1/me", json={"name": "Анна"}).raise_for_status()
+    create(client, web, assignee_ids=[bob["id"]])
+    create(client, web, assignee_ids=[alice["id"]])
+    create(client, web, assignee_ids=[alice["id"]])
+    edit(client, "WEB-3", status="review")
+    create(client, queue(client, "API"), assignee_ids=[bob["id"]])
+    path = f"/boards/{board_id}"
+    assert 'class="assignee-row"' not in client.get(path).text
+    for headers in ({}, {"X-Board-Content": "1"}):
+        html = (
+            client.get(path + "?view=assignee", headers=headers).raise_for_status().text
+        )
+        assert html.count('class="ticket"') == 4
+        assert html.count('class="lane"') == 12
+        _, one, two, none = html.split('class="assignee-row"')
+        assert "/users/alice" in one and "WEB-3" in one and "WEB-4" in one
+        assert "/users/bob" in two and "WEB-2" in two
+        assert "Без исполнителя" in none and "WEB-1" in none
+        assert "API-1" not in html
+    create(client, web, assignee_ids=[bob["id"]])
+    html = client.get(path + "?view=assignee", headers={"X-Board-Content": "1"}).text
+    _, one, two, none = html.split('class="assignee-row"')
+    assert "/users/bob" in one and "/users/alice" in two
+    assert "Без исполнителя" in none
+    assert client.get(path + "?view=other").status_code == 422
+
+
+def test_shared_task_in_each_assignee_row(client, web):
+    board_id = board(client)["id"]
+    bob = login(client, "bob")
+    carol = login(client, "carol")
+    create(client, web, assignee_ids=[bob["id"], carol["id"]])
+    path = f"/boards/{board_id}"
+    assert client.get(path).text.count('class="ticket"') == 1
+    grouped = path + "?view=assignee"
+    assert client.get(grouped).text.count('class="ticket"') == 2
+    edit(client, "WEB-1", status="testing")
+    body = client.get(grouped, headers={"X-Board-Content": "1"}).text
+    assert body.count('class="status testing"') == 2
+    assert "Без исполнителя" not in body
+    assert len(client.get(TASKS + "/WEB-1/comments").json()) == 1

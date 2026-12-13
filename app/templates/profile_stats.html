@@ -1,0 +1,54 @@
+<section id="activity" class="card" data-login="{{ user.login }}" data-zone="{{ timezone }}" aria-labelledby="activity-title">
+  <div class="activity-heading">
+    <div>
+      <h2 id="activity-title">Статистика задач</h2>
+      <p id="activity-summary" role="status">
+        {% if stats.total %}Всего назначено {{ stats.total }} · Выполнено {{ stats.done }} ({{ ('%g'|format(stats.done_percent))|replace('.', ',') }}%){% else %}Пока нет назначенных задач.{% endif %}
+      </p>
+    </div>
+    <div class="activity-controls">
+      <div role="group" aria-label="Событие на календаре">
+        <button type="button" data-event="completed" aria-pressed="true">Выполнено</button>
+        <button type="button" data-event="created" aria-pressed="false">Создано</button>
+      </div>
+      <select id="activity-period" aria-label="Период статистики">
+        <option value="">Последние 12 месяцев</option>
+        {% for value in years %}
+        <option value="{{ value }}" {% if year == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <div id="calendar">
+    <div id="activity-weeks" role="group" aria-label="Задачи по дням">
+      {% for month, days in weeks %}
+      <div class="activity-week" data-month="{{ month }}">
+        {% for entry in days %}
+        {% set weekday = ['Пн', '', 'Ср', '', 'Пт', '', 'Вс'][loop.index0] %}
+        {% if entry %}
+          {% set day, done, created = entry %}
+          <button type="button" tabindex="{{ 0 if day == end else -1 }}" data-day="{{ weekday }}"
+                  data-date="{{ day }}" data-completed="{{ done }}" data-created="{{ created }}"
+                  data-level="{{ 4 if done >= 5 else [done, 3]|min }}"
+                  aria-label="{{ day.strftime('%d.%m.%Y') }} · Выполнено {{ done }}"></button>
+        {% else %}
+          <span data-day="{{ weekday }}"></span>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <div id="activity-tip" hidden></div>
+    <div class="activity-footer">
+      <span id="period-count" aria-live="polite">Выполнено за период · {{ total }}</span>
+      <div class="activity-scale" aria-label="Число задач за день">
+        Меньше
+        {% for label in ['0', '1', '2', '3–4', '5 и больше'] %}
+        <span data-level="{{ loop.index0 }}" title="{{ label }}"></span>
+        {% endfor %}
+        Больше
+      </div>
+    </div>
+  </div>
+  <p id="activity-status" role="status"></p>
+</section>

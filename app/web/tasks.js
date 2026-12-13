@@ -9,9 +9,45 @@ function localTimes() {
   }
 }
 
+function setupAssignees() {
+  const input = el("assignee");
+  const list = el("selected-assignees");
+  const initial = JSON.parse(list.dataset.ids);
+  const names = new Map(Array.from(el("user-options").content.querySelectorAll("button"),
+    option => [Number(option.dataset.id), option.textContent.trim()]));
+  const selected = new Set();
+
+  function add(id) {
+    selected.add(id);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = names.get(id) + " ×";
+    chip.setAttribute("aria-label", "Убрать " + names.get(id));
+    chip.onclick = () => {
+      selected.delete(id);
+      chip.remove();
+      input.focus();
+    };
+    list.append(chip);
+  }
+
+  input.form.addEventListener("reset", () => {
+    selected.clear();
+    list.replaceChildren();
+    initial.forEach(add);
+  });
+  const current = setupPicker("assignee", { selected, onChoose: add });
+  return () => {
+    const ids = new Set(selected);
+    const id = current();
+    if (id) ids.add(id);
+    return [...ids];
+  };
+}
+
 function setupDialogs() {
   const queueId = el("queue") && setupPicker("queue");
-  const assigneeId = el("assignee") && setupPicker("assignee");
+  const assigneeIds = el("assignee") && setupAssignees();
   const linkedId = el("link-search") && setupPicker("link-search", { loadOptions: linkedTaskOptions });
   for (const button of document.querySelectorAll("[data-open]")) {
     button.onclick = () => {
@@ -34,7 +70,7 @@ function setupDialogs() {
       run([field + "-submit"], field + "-error", async () => {
         const data = values(form);
         if (field === "create") data.queue_id = queueId();
-        if (form.contains(el("assignee"))) data.assignee_id = assigneeId();
+        if (form.contains(el("assignee"))) data.assignee_ids = assigneeIds();
         if ("tags" in data) {
           data.tags = data.tags.split(/[\s,]+/).filter(Boolean);
           if (data.tags.some(tag => !/^[a-z0-9_-]{2,10}$/.test(tag))) {
@@ -44,6 +80,9 @@ function setupDialogs() {
         if (field === "create") {
           const task = await api("/tasks", "POST", data);
           location.assign("/tasks/" + task.key);
+        } else if (field === "delete") {
+          await api(location.pathname, "DELETE");
+          location.replace(el("back").href);
         } else if (field === "link") {
           const id = linkedId();
           if (!id) throw new Error("Выберите задачу из подсказок.");

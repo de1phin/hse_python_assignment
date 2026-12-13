@@ -1,0 +1,108 @@
+.user-profile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.user-profile .layout { margin: 0; }
+.user-profile .layout > *, #activity, #security, .activity-controls { min-width: 0; }
+#security form { grid-template-columns: minmax(0, 1fr); max-width: 480px; }
+#activity-status:not(:empty) { margin-top: 10px; }
+#activity-weeks {
+  --columns: 53;
+  --gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 34px var(--gap);
+  padding: 24px 2px 6px 28px;
+  font-size: 12px;
+}
+.activity-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  position: relative;
+  min-width: 0;
+}
+.activity-week::before { content: attr(data-month); position: absolute; top: -23px; left: 0; }
+.activity-week [data-day] {
+  position: relative;
+  display: block;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+}
+.activity-week [data-day]::before {
+  content: attr(data-day);
+  position: absolute;
+  display: var(--weekday, none);
+  top: 50%;
+  transform: translateY(-50%);
+  left: -28px;
+  font: 400 12px/1 sans-serif;
+  color: var(--muted);
+  pointer-events: none;
+}
+.activity-week:first-child { --weekday: block; }
+@container (min-width: 700px) {
+  #activity-weeks:has(.activity-week:nth-child(54)) { --columns: 54; }
+  .activity-week:last-child::before { left: auto; right: 0; }
+}
+@container (420px < width < 700px) {
+  #activity-weeks { --columns: 27; }
+  .activity-week:nth-child(27n + 1) { --weekday: block; }
+  .activity-week:nth-child(27n)::before { left: auto; right: 0; }
+}
+@container (245px < width <= 420px) {
+  #activity-weeks { --columns: 18; --gap: 2px; }
+  .activity-week:nth-child(18n + 1) { --weekday: block; }
+  .activity-week:nth-child(18n)::before { left: auto; right: 0; }
+}
+@container (max-width: 245px) {
+  #activity-weeks { --columns: 14; font-size: 11px; }
+  .activity-week:nth-child(14n + 1) { --weekday: block; }
+  .activity-week:nth-child(14n)::before { left: auto; right: 0; }
+}
+.activity-heading, .activity-controls, .activity-footer, .activity-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.activity-heading, .activity-footer { justify-content: space-between; }
+#activity-summary { margin-top: 3px; }
+.activity-controls [role=group] { padding: 3px; background: #e7edf8; border-radius: 10px; display: flex; }
+.activity-controls button, #activity-period { color: var(--muted); padding: 7px 11px; font-size: 13px; border-radius: 7px; }
+.activity-controls button[aria-pressed=true] { background: white; color: var(--blue); box-shadow: 0 1px 4px #1e35541c; }
+#activity-period { color: inherit; background: white; border: 1px solid #c8d4e5; cursor: pointer; height: 36px; }
+#calendar { position: relative; margin-top: 20px; color: var(--muted); font-size: 12px; }
+#activity [data-level] { padding: 0; border-radius: 3px; background: #ebf0f7; aspect-ratio: 1; width: 100%; }
+#activity [data-level="1"] { background: #bdd7ff; }
+#activity [data-level="2"] { background: #81b1fa; }
+#activity [data-level="3"] { background: #4784ec; }
+#activity [data-level="4"] { background: #2056c8; }
+#activity button[data-level]:is(:hover, :focus-visible) { outline: 2px solid #23477c; outline-offset: 0; }
+#activity-tip {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -100%);
+  border-radius: 7px;
+  background: #152642;
+  color: white;
+  padding: 6px 10px;
+  width: max-content;
+  max-width: 100%;
+  pointer-events: none;
+}
+.activity-footer { margin-top: 10px; font-size: 13px; }
+.activity-scale { font-size: 12px; gap: 4px; }
+#activity .activity-scale span { width: 13px; }
+@container (max-width: 480px) {
+  .user-profile { gap: 16px; }
+  .activity-controls { gap: 8px; }
+  .activity-controls button { padding: 7px 8px; }
+}
+@container (max-width: 230px) {
+  #activity-period { width: 100%; min-width: 0; }
+  .activity-controls { width: 100%; }
+  .activity-scale { font-size: 11px; gap: 3px; }
+  #activity .activity-scale span { width: 11px; }
+  #activity-tip { font-size: 11px; padding: 5px 7px; }
+}

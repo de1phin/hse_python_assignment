@@ -52,7 +52,7 @@ with httpx.Client(base_url=url + "/api/v1/", timeout=15) as http:
     task = http.post("tasks", json=data).raise_for_status().json()
     assert task["key"] == prefix.upper() + "-1"
     path = "tasks/" + task["key"]
-    http.patch(path, json={"assignee_id": saved["id"]}).raise_for_status()
+    http.patch(path, json={"assignee_ids": [saved["id"]]}).raise_for_status()
     http.post(path + "/comments", json={"body": "Взяла задачу"}).raise_for_status()
     assert "Взяла задачу" in http.get(url + "/" + path).raise_for_status().text
     assert (

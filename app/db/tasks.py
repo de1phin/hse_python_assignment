@@ -1,15 +1,19 @@
+from collections import Counter
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import String, cast, func, or_, select, text, update
+from sqlalchemy import String, case, cast, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 
 from app.db.directory import public_profile
-from app.db.models import Comment, Queue, Task, TaskTag, User
+from app.db.models import Comment, Queue, Task, TaskAssignee, TaskLink, TaskTag, User
 from app.db.task_links import change_link, other_tasks, task_links
 from app.task_schemas import (
+    TASK_TYPES,
     CommentInfo,
     LinkKind,
+    ProfileStats,
     TaskCreate,
     TaskEdit,
     TaskFilters,
@@ -48,7 +52,9 @@ def task_query():
         .options(
             contains_eager(Task.queue),
             joinedload(Task.author).defer(User.password_hash),
-            joinedload(Task.assignee).defer(User.password_hash),
+            selectinload(Task.assignments)
+            .joinedload(TaskAssignee.user)
+            .defer(User.password_hash),
             selectinload(Task.tags),
         )
     )
@@ -61,7 +67,8 @@ def summary(task: Task) -> TaskSummary:
         queue_id=task.queue_id,
         title=task.title,
         author=public_profile(task.author),
-        assignee=public_profile(task.assignee) if task.assignee else None,
+        type=task.type,
+        assignees=[public_profile(a.user) for a in task.assignments],
         status=task.status,
         tags=[item.tag for item in task.tags],
         created_at=task.created_at.replace(tzinfo=UTC),
@@ -88,6 +95,7 @@ def comment_info(row: Comment) -> CommentInfo:
 
 
 def conditions(filters: TaskFilters):
+    yield Task.deleted_at.is_(None)
     query = filters.q.strip().casefold()
     if query:
         key = Queue.name + "-" + cast(Task.number, String)
@@ -101,15 +109,19 @@ def conditions(filters: TaskFilters):
         yield Task.author_id.in_(filters.author_id)
     if filters.status:
         yield Task.status.in_(filters.status)
+    if filters.type:
+        yield Task.type.in_(filters.type)
     if filters.assignee_id:
-        assigned = Task.assignee_id.in_([v for v in filters.assignee_id if v != "none"])
+        assigned = Task.assignments.any(
+            TaskAssignee.user_id.in_([v for v in filters.assignee_id if v != "none"])
+        )
         if "none" in filters.assignee_id:
-            assigned = or_(assigned, Task.assignee_id.is_(None))
+            assigned = or_(assigned, ~Task.assignments.any())
         yield assigned
     if filters.tag:
         # Несколько совпавших тегов не должны дублировать задачу.
         yield Task.tags.any(TaskTag.tag.in_(filters.tag))
-    date = getattr(Task, filters.sort)
+    date = Task.updated_at if filters.sort == "updated_at" else Task.created_at
     if filters.since:
         yield date >= utc_naive(filters.since)
     if filters.until:
@@ -117,12 +129,13 @@ def conditions(filters: TaskFilters):
 
 
 def task_reference(ref: str):
+    active = Task.deleted_at.is_(None)
     if ref.isascii() and ref.isdigit() and len(ref) <= 18:
-        return Task.id == int(ref)
+        return active & (Task.id == int(ref))
     prefix, _, number = ref.upper().partition("-")
     if not number.isascii() or not number.isdigit() or len(number) > 18:
         raise TaskNotFound
-    return (Queue.name == prefix) & (Task.number == int(number))
+    return active & (Queue.name == prefix) & (Task.number == int(number))
 
 
 async def find_task_id(db: AsyncSession, ref: str) -> int:
@@ -140,24 +153,44 @@ async def find_task(db: AsyncSession, ref: str) -> Task:
     return task
 
 
-async def validate_assignee(db: AsyncSession, user_id: int | None) -> None:
-    if user_id is not None and not await db.scalar(
-        select(User.id).where(User.id == user_id)
-    ):
+async def assignments(db: AsyncSession, ids: list[int]) -> list[TaskAssignee]:
+    if not ids:
+        return []
+    found = await db.scalars(select(User.id).where(User.id.in_(ids)))
+    if set(found) != set(ids):
         raise InvalidReference("Исполнитель не найден.")
+    return [TaskAssignee(user_id=user_id, position=i) for i, user_id in enumerate(ids)]
 
 
 class TaskStore:
     def __init__(self, engine: AsyncEngine):
         self.sessions = async_sessionmaker(engine)
 
+    async def profile_stats(self, user_id: int, zone: ZoneInfo) -> ProfileStats:
+        query = (
+            select(Task.created_at, Task.status, Task.status_changed_at)
+            .join(Task.assignments)
+            .where(TaskAssignee.user_id == user_id, Task.deleted_at.is_(None))
+        )
+        created, completed = Counter(), Counter()
+        async with self.sessions() as db:
+            async for start, status, changed in await db.stream(query):
+                created[start.replace(tzinfo=UTC).astimezone(zone).date()] += 1
+                if status == "done":
+                    completed[changed.replace(tzinfo=UTC).astimezone(zone).date()] += 1
+        return ProfileStats(created=created, completed=completed)
+
     async def list_tasks(self, filters: TaskFilters) -> TaskPage:
         where = list(conditions(filters))
-        date = getattr(Task, filters.sort)
+        if filters.sort == "type":
+            # Сортируем по названиям, которые видит пользователь.
+            field = case(TASK_TYPES, value=Task.type)
+        else:
+            field = getattr(Task, filters.sort)
         order = (
-            (date, Task.id)
+            (field, Task.id)
             if filters.direction == "asc"
-            else (date.desc(), Task.id.desc())
+            else (field.desc(), Task.id.desc())
         )
         count = select(func.count()).select_from(Task).join(Task.queue).where(*where)
         query = (
@@ -224,13 +257,14 @@ class TaskStore:
             )
             if number is None:
                 raise InvalidReference("Очередь не найдена.")
-            await validate_assignee(db, data.assignee_id)
+            assigned = await assignments(db, data.assignee_ids)
             now = utc_naive(datetime.now(UTC))
             task = Task(
                 queue_id=data.queue_id,
                 number=number,
                 author_id=author_id,
-                assignee_id=data.assignee_id,
+                assignments=assigned,
+                type=data.type,
                 title=data.title,
                 description=data.description,
                 status="backlog",
@@ -248,10 +282,13 @@ class TaskStore:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
             changes = data.model_dump(exclude_unset=True)
-            if "assignee_id" in changes:
-                await validate_assignee(db, data.assignee_id)
             previous_status = task.status
             changed = False
+            if "assignee_ids" in changes:
+                ids = changes.pop("assignee_ids")
+                if ids != [a.user_id for a in task.assignments]:
+                    task.assignments = await assignments(db, ids)
+                    changed = True
             if "tags" in changes:
                 tags = changes.pop("tags")
                 if tags != [item.tag for item in task.tags]:
@@ -278,6 +315,28 @@ class TaskStore:
                 db.expire(task)
                 task = await find_task(db, ref)
             return await details(db, task)
+
+    async def delete(self, ref: str) -> None:
+        async with self.sessions.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            task_id = await find_task_id(db, ref)
+            now = utc_naive(datetime.now(UTC))
+            await db.execute(
+                update(Task)
+                .where(Task.id == task_id)
+                .values(deleted_at=now, updated_at=now)
+            )
+            # Удаляем связи в обе стороны, чтобы освободить подзадачи.
+            await db.execute(
+                update(Task)
+                .where(Task.id.in_(other_tasks(task_id)))
+                .values(updated_at=now)
+            )
+            await db.execute(
+                delete(TaskLink).where(
+                    or_(TaskLink.source_id == task_id, TaskLink.target_id == task_id)
+                )
+            )
 
     async def comments(self, task_id: int) -> list[CommentInfo]:
         query = (

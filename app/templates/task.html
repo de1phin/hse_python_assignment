@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "directory.html" import person %}
-{% from "task_fields.html" import link_select, picker %}
+{% from "task_fields.html" import link_select, picker, assignees, type_input, type_label %}
 {% from "task_fields.html" import edit, editor, pencil_icon, title_input, description_input, tags_input, assignee_input, timestamp, badges, status_input, picker_sources %}
 {% block title %}{{ task.key if task else 'Задача не найдена' }}{% endblock %}
 {% block content %}
@@ -12,7 +12,12 @@
   <div class="task-heading">
     <a href="/tasks" id="back">← Задачи</a>
     <span class="prefix">{{ task.key }}</span>
-    {{ status_input(task, statuses) }}
+    <div class="task-actions">
+      {{ status_input(task, statuses) }}
+      <button class="quiet" id="delete-task" data-open="delete-dialog" title="Удалить задачу" aria-label="Удалить задачу">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+      </button>
+    </div>
   </div>
   <div class="task-layout">
     <article class="card" id="discussion">
@@ -92,8 +97,12 @@
       <dl>
         <div><dt>Автор</dt><dd>{{ person(task.author) }}</dd></div>
         <div>
-          <dt>Исполнитель {{ edit('assignee', 'исполнителя') }}</dt>
-          <dd>{% if task.assignee %}{{ person(task.assignee) }}{% else %}<p>Не указан</p>{% endif %}</dd>
+          <dt>Исполнители {{ edit('assignee', 'исполнителей') }}</dt>
+          <dd>{{ assignees(task.assignees) }}</dd>
+        </div>
+        <div>
+          <dt>Тип {{ edit('type', 'тип задачи') }}</dt>
+          <dd>{{ type_label(task.type) }}</dd>
         </div>
         <div>
           <dt>Теги {{ edit('tags', 'теги') }}</dt>
@@ -112,7 +121,11 @@
     {{ picker('link-search', '', 'Задача', 'Ключ или название задачи', required=true) }}
   {% endcall %}
   {{ picker_sources(users=users) }}
-  {% call editor('assignee', 'Изменить исполнителя') %}{{ assignee_input(task.assignee) }}{% endcall %}
+  {% call editor('assignee', 'Изменить исполнителей') %}{{ assignee_input(task.assignees) }}{% endcall %}
+  {% call editor('type', 'Изменить тип задачи') %}{{ type_input(task.type) }}{% endcall %}
+  {% call editor('delete', 'Удалить задачу ' ~ task.key ~ '?', 'Удалить') %}
+    <p>Задача «{{ task.title }}» исчезнет из поиска и со всех досок. Связи с другими задачами будут удалены. Отменить удаление нельзя.</p>
+  {% endcall %}
   {% call editor('tags', 'Изменить теги') %}{{ tags_input(task.tags) }}{% endcall %}
 </div>
 {% endif %}

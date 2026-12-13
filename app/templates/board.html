@@ -8,6 +8,10 @@
 <section class="board-view">
   <div class="board-heading">
     <h1>{{ board.name }}</h1>
+    <nav class="view-switch" aria-label="Вид доски">
+      <a href="/boards/{{ board.id }}" {% if not grouped %}aria-current="page"{% endif %}>Все</a>
+      <a href="/boards/{{ board.id }}?view=assignee" {% if grouped %}aria-current="page"{% endif %}>По исполнителям</a>
+    </nav>
     <button id="filters" class="secondary" aria-haspopup="dialog" aria-controls="filter-dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>
@@ -25,8 +29,11 @@
       <h2 id="filter-heading">Настройки доски</h2>
       <button type="button" class="quiet" id="close-filters" aria-label="Закрыть">✕</button>
     </div>
-    <p>Настройки общие для всех пользователей доски.</p>
-    <div class="filter-grid">
+    <div class="settings-switch" role="group" aria-label="Раздел настроек">
+      <button type="button" id="show-filters" aria-pressed="true" aria-controls="board-filters">Фильтры</button>
+      <button type="button" id="show-columns" aria-pressed="false" aria-controls="column-editor">Колонки</button>
+    </div>
+    <div id="board-filters" class="filter-grid">
       <fieldset>
         <legend>Очереди</legend>
         <input type="search" id="queue-filter" aria-label="Поиск очередей" placeholder="Поиск очередей" autocomplete="off">
@@ -54,6 +61,25 @@
         <small>Через этот срок выполненные и отменённые задачи скроются с доски. При нуле — сразу.</small>
       </label>
     </div>
+    <div id="column-editor" data-defaults='{{ default_columns|tojson }}' hidden>
+      <section>
+        <h3>Порядок колонок</h3>
+        <div id="column-list"></div>
+        <p id="column-error" class="danger" role="alert"></p>
+        <button type="button" id="add-column" class="link">+ Добавить колонку</button>
+        <p>При удалении колонки её статусы перейдут в соседнюю.</p>
+      </section>
+      <section>
+        <h3>Статусы</h3>
+        {% for status, label in statuses.items() %}
+        <label class="status-mapping">
+          <span class="status {{ status }}">{{ label }}</span>
+          <select data-status="{{ status }}" aria-label="Колонка для статуса «{{ label }}»"></select>
+        </label>
+        {% endfor %}
+      </section>
+    </div>
+    <p>Настройки общие для всех пользователей доски. <span id="column-hint" hidden>Чтобы сохранить колонки, нажмите «Готово».</span></p>
     <p id="save-state" role="status"></p>
     <div class="actions">
       <button type="button" class="quiet" id="reset-filters">Сбросить</button>
@@ -61,5 +87,13 @@
     </div>
   </form>
 </dialog>
+<template id="column-template">
+  <div class="column-entry">
+    <input maxlength="100" placeholder="Название колонки" autocomplete="off">
+    <button type="button" class="quiet" data-move="-1" title="Выше">↑</button>
+    <button type="button" class="quiet" data-move="1" title="Ниже">↓</button>
+    <button type="button" class="quiet" data-remove title="Удалить колонку">✕</button>
+  </div>
+</template>
 {% endif %}
 {% endblock %}

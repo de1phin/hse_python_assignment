@@ -4,6 +4,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Table,
@@ -77,7 +78,8 @@ class Task(Base):
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    type: Mapped[str] = mapped_column(String(16), server_default="task")
+    deleted_at: Mapped[datetime | None]
     status: Mapped[str] = mapped_column(String(16), index=True)
     status_changed_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(index=True)
@@ -85,12 +87,25 @@ class Task(Base):
 
     queue: Mapped[Queue] = relationship(lazy="raise")
     author: Mapped[User] = relationship(foreign_keys=[author_id], lazy="raise")
-    assignee: Mapped[User | None] = relationship(
-        foreign_keys=[assignee_id], lazy="raise"
+    assignments: Mapped[list["TaskAssignee"]] = relationship(
+        cascade="all, delete-orphan", lazy="raise", order_by="TaskAssignee.position"
     )
     tags: Mapped[list["TaskTag"]] = relationship(
         cascade="all, delete-orphan", lazy="raise", order_by="TaskTag.tag"
     )
+
+
+class TaskAssignee(Base):
+    __tablename__ = "task_assignees"
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), primary_key=True, index=True
+    )
+    position: Mapped[int]
+    user: Mapped[User] = relationship(lazy="raise")
 
 
 class TaskLink(Base):
@@ -166,6 +181,38 @@ class Board(Base):
     tags: Mapped[list["BoardTag"]] = relationship(
         cascade="all, delete-orphan", lazy="raise", order_by="BoardTag.tag"
     )
+    columns: Mapped[list["BoardLane"]] = relationship(
+        cascade="all, delete-orphan", lazy="raise", order_by="BoardLane.position"
+    )
+
+
+class BoardLane(Base):
+    __tablename__ = "board_columns"
+    __table_args__ = (UniqueConstraint("board_id", "name"),)
+
+    board_id: Mapped[int] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    statuses: Mapped[list["BoardStatus"]] = relationship(
+        cascade="all, delete-orphan", lazy="raise"
+    )
+
+
+class BoardStatus(Base):
+    __tablename__ = "board_statuses"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["board_id", "position"],
+            ["board_columns.board_id", "board_columns.position"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    board_id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), primary_key=True)
+    position: Mapped[int]
 
 
 class BoardTag(Base):

@@ -43,6 +43,11 @@ async def edit_task(
     return await request.app.state.tasks.edit(ref, data, viewer.id)
 
 
+@router.delete("/{ref}", status_code=204)
+async def delete_task(ref: str, request: Request, viewer: Current) -> None:
+    await request.app.state.tasks.delete(ref)
+
+
 @router.get("/{ref}/link-options")
 async def link_options(
     ref: str, request: Request, viewer: Current, q: str = ""

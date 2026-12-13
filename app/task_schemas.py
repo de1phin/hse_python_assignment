@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     Field,
     StringConstraints,
+    computed_field,
     model_validator,
 )
 
@@ -33,6 +34,14 @@ STATUSES = {
     "cancelled": "Отменено",
 }
 
+TaskType = Literal["task", "bug", "research", "incident"]
+TASK_TYPES = {
+    "task": "Задача",
+    "bug": "Ошибка",
+    "research": "Исследование",
+    "incident": "Инцидент",
+}
+
 Identifier = Annotated[int, Field(gt=0, le=2**63 - 1)]
 
 
@@ -54,18 +63,25 @@ Tag = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{2,10}$")]
 Tags = Annotated[list[Tag], AfterValidator(lambda tags: sorted(set(tags)))]
 
 
+AssigneeIds = Annotated[
+    list[Identifier], AfterValidator(lambda ids: list(dict.fromkeys(ids)))
+]
+
+
 class TaskCreate(Input):
     queue_id: Identifier
     title: Title
     description: Description = ""
-    assignee_id: Identifier | None = None
+    type: TaskType = "task"
+    assignee_ids: AssigneeIds = Field(default_factory=list)
     tags: Tags = Field(default_factory=list)
 
 
 class TaskEdit(Input):
     title: Title | None = None
     description: Description | None = None
-    assignee_id: Identifier | None = None
+    type: TaskType | None = None
+    assignee_ids: AssigneeIds | None = None
     tags: Tags | None = None
     status: Status | None = None
 
@@ -73,9 +89,9 @@ class TaskEdit(Input):
     def check_patch(self) -> Self:
         if not self.model_fields_set:
             raise ValueError("Нет изменений")
-        for key in self.model_fields_set - {"assignee_id"}:
+        for key in self.model_fields_set:
             if getattr(self, key) is None:
-                raise ValueError("Пустое значение разрешено только для исполнителя")
+                raise ValueError("Пустое значение недопустимо")
         return self
 
 
@@ -86,7 +102,8 @@ class TaskFilters(Input):
     assignee_id: list[Identifier | Literal["none"]] = Field(default_factory=list)
     tag: list[Tag] = Field(default_factory=list)
     status: list[Status] = Field(default_factory=list)
-    sort: Literal["created_at", "updated_at"] = "created_at"
+    type: list[TaskType] = Field(default_factory=list)
+    sort: Literal["created_at", "updated_at", "type"] = "created_at"
     direction: Literal["asc", "desc"] = "desc"
     since: AwareDatetime | None = None
     until: AwareDatetime | None = None
@@ -127,7 +144,8 @@ class LinkInfo(TaskRef):
 class TaskSummary(TaskRef):
     queue_id: int
     author: Profile
-    assignee: Profile | None
+    type: TaskType
+    assignees: list[Profile]
     status: Status
     tags: list[str]
     created_at: datetime
@@ -144,6 +162,26 @@ class TaskPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class ProfileStats(BaseModel):
+    created: dict[date, int]
+    completed: dict[date, int]
+
+    @computed_field
+    @property
+    def total(self) -> int:
+        return sum(self.created.values())
+
+    @computed_field
+    @property
+    def done(self) -> int:
+        return sum(self.completed.values())
+
+    @computed_field
+    @property
+    def done_percent(self) -> float:
+        return round(100 * self.done / self.total, 1) if self.total else 0.0
 
 
 class CommentBody(Input):

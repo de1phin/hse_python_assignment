@@ -1,3 +1,4 @@
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -14,6 +15,7 @@ def web(client):
 
 
 def test_access(client):
+    assert client.delete(TASKS + "/WEB-1").status_code == 401
     path = TASKS + "/WEB-1/comments/1"
     assert client.patch(path, json={"body": "Изменение"}).status_code == 401
     for path in (TASKS, TASKS + "/WEB-1", TASKS + "/WEB-1/comments"):
@@ -28,7 +30,7 @@ def test_access(client):
 
 
 def test_transactional_numbers(client, web):
-    bad = {"queue_id": web, "title": "X", "assignee_id": 999}
+    bad = {"queue_id": web, "title": "X", "assignee_ids": [999]}
     assert client.post(TASKS, json=bad).status_code == 422
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda i: create(client, web, str(i)), range(12)))
@@ -45,7 +47,11 @@ def test_task_validation(client, web):
     for invalid in (
         {"title": "   "},
         {"title": "\x00"},
-        {"assignee_id": 2**63},
+        {"assignee_ids": [2**63]},
+        {"assignee_ids": None},
+        {"type": "other"},
+        {"type": None},
+        {"deleted_at": "now"},
         {"title": "x" * 201},
         {"description": "x" * 20001},
         {"tags": ["a"]},
@@ -67,7 +73,7 @@ def test_task_validation(client, web):
         {"tags": None},
         {"queue_id": web},
         {"status": "custom"},
-        {"assignee_id": 99},
+        {"assignee_ids": [99]},
     ):
         assert client.patch(url, json=invalid).status_code == 422
     assert client.get(url).json() == task
@@ -75,13 +81,13 @@ def test_task_validation(client, web):
 
 def test_shared_edits_and_comments(client, web):
     task = create(client, web)
-    assert task["assignee"] is None and task["status"] == "backlog"
+    assert task["assignees"] == [] and task["status"] == "backlog"
     assert task["created_at"] == task["updated_at"]
     bob = login(client, "bob")
     url = TASKS + "/WEB-1"
     assert client.get(TASKS + "/" + str(task["id"])).json() == task
     changes = {
-        "assignee_id": bob["id"],
+        "assignee_ids": [bob["id"]],
         "tags": ["one", "two"],
         "title": "Готово",
         "description": "<script>test</script>",
@@ -90,14 +96,14 @@ def test_shared_edits_and_comments(client, web):
     edited = client.patch(url, json=changes).raise_for_status().json()
     assert edited["created_at"] == task["created_at"]
     assert edited["updated_at"] > task["updated_at"]
-    assert edited["assignee"] == bob and edited["author"]["login"] == "alice"
+    assert edited["assignees"] == [bob] and edited["author"]["login"] == "alice"
     assert client.patch(url, json=changes).json() == edited
     assert client.patch(url, json={"tags": ["one", "three"]}).json()["tags"] == [
         "one",
         "three",
     ]
-    cleared = client.patch(url, json={"assignee_id": None, "tags": []}).json()
-    assert cleared["assignee"] is None and not cleared["tags"]
+    cleared = client.patch(url, json={"assignee_ids": [], "tags": []}).json()
+    assert cleared["assignees"] == [] and not cleared["tags"]
     for body in ("", "  ", "\x00", "a" * 2049):
         assert client.post(url + "/comments", json={"body": body}).status_code == 422
     comments = client.get(url + "/comments").json()
@@ -189,8 +195,8 @@ def test_filters_search_and_order(client, web):
     first = create(client, web, "Проверить 10%", tags=["foo", "bar"])
     alice = first["author"]["id"]
     bob = login(client, "bob")["id"]
-    second = create(client, api, "Проверка", tags=["bar"], assignee_id=bob)
-    third = create(client, web, "Тест", assignee_id=alice, tags=["test"])
+    second = create(client, api, "Проверка", tags=["bar"], assignee_ids=[bob])
+    third = create(client, web, "Тест", assignee_ids=[alice], tags=["test"])
     client.patch(TASKS + "/WEB-1", json={"status": "done"}).raise_for_status()
 
     def keys(**params):
@@ -256,3 +262,87 @@ def test_task_filter_controls(client, web):
     assert 'id="filter-author"' in html and 'id="filter-assignee"' in html
     assert 'value="backlog" checked' in html
     assert 'id="user-options"' in html and 'id="queue-options"' in html
+
+
+def test_task_types_and_sorting(client, web):
+    assert create(client, web)["type"] == "task"
+    create(client, web, type="bug")
+    create(client, web, type="research")
+    last = create(client, web, type="incident")
+
+    def types(**params):
+        page = client.get(TASKS, params={"sort": "type", **params}).raise_for_status()
+        return [item["type"] for item in page.json()["items"]]
+
+    expected = ["task", "incident", "research", "bug"]
+    assert types(direction="asc") == expected
+    assert types(direction="desc") == expected[::-1]
+    assert types(type=["research", "incident"]) == ["research", "incident"]
+    assert types(since=last["created_at"]) == ["incident"]
+    assert client.get(TASKS + "?type=bad").status_code == 422
+    edited = client.patch(TASKS + "/WEB-1", json={"type": "bug"}).json()
+    assert edited["type"] == "bug" and edited["status"] == "backlog"
+    assert client.get(TASKS + "/WEB-1/comments").json() == []
+
+
+def test_multiple_assignees(client, web):
+    alice = create(client, web)["author"]
+    users = [login(client, f"dev{i}") for i in range(3)] + [alice]
+    ids = [user["id"] for user in users]
+    task = create(client, web, assignee_ids=ids + ids)
+    path = TASKS + "/WEB-2"
+    assert task["assignees"] == users
+    assert "Ещё 2" in client.get("/tasks/WEB-2").text
+    for selection in [ids, ids[2:], ids[:1]]:
+        page = client.get(TASKS, params={"assignee_id": selection}).json()
+        assert page["total"] == 1 and page["items"][0]["key"] == "WEB-2"
+    assert client.get(TASKS + "?assignee_id=none").json()["total"] == 1
+    assert client.patch(path, json={"assignee_ids": ids + [99]}).status_code == 422
+    assert client.get(path).json() == task
+    data = {"assignee_ids": [ids[3], ids[0], ids[1]]}
+    changed = client.patch(path, json=data).raise_for_status().json()
+    assert changed["assignees"] == [alice, users[0], users[1]]
+    assert changed["updated_at"] > task["updated_at"]
+    assert client.patch(path, json=data).json() == changed
+    assert "Ещё " not in client.get("/tasks/WEB-2").text
+    assert client.patch(path, json={"assignee_ids": []}).json()["assignees"] == []
+
+
+def test_deleted_task_keeps_key_and_disappears_everywhere(client, web, settings):
+    create(client, web, "Подзадача")
+    create(client, web, "Замена")
+    task = create(client, web, "Родитель", type="bug")
+    path = TASKS + "/WEB-3"
+    child = TASKS + "/WEB-1"
+    assert client.put(child + "/links/3", json={"kind": "parent"}).status_code == 204
+    assert client.put(path + "/links/2", json={"kind": "blocks"}).status_code == 204
+    client.post(path + "/comments", json={"body": "Текст"}).raise_for_status()
+    client.post("/api/v1/boards", json={"name": "Команда"}).raise_for_status()
+    login(client, "bob")
+    assert client.delete(path).status_code == 204
+    with sqlite3.connect(settings.database_path) as db:
+        assert db.execute(
+            "SELECT number, deleted_at IS NOT NULL FROM tasks WHERE id=?", (task["id"],)
+        ).fetchone() == (3, 1)
+    for url in [
+        path,
+        TASKS + "/3",
+        "/tasks/WEB-3",
+        path + "/comments",
+        path + "/link-options?q=WEB",
+    ]:
+        assert client.get(url).status_code == 404
+    assert client.delete(path).status_code == 404
+    assert client.patch(path, json={"title": "Текст"}).status_code == 404
+    assert client.post(path + "/comments", json={"body": "Текст"}).status_code == 404
+    assert client.get(TASKS).json()["total"] == 2
+    for params in [{"q": "web-3"}, {"q": "Родитель"}, {"type": "bug"}]:
+        assert client.get(TASKS, params=params).json()["total"] == 0
+    for url in ["/tasks", "/boards/1", "/boards/1?view=assignee"]:
+        assert "WEB-3" not in client.get(url).raise_for_status().text
+    assert client.get(child + "/link-options?q=WEB-3").json() == []
+    assert client.get(child).json()["links"] == []
+    assert client.get(TASKS + "/WEB-2").json()["links"] == []
+    assert client.put(child + "/links/3", json={"kind": "parent"}).status_code == 422
+    assert client.put(child + "/links/2", json={"kind": "parent"}).status_code == 204
+    assert create(client, web)["key"] == "WEB-4"

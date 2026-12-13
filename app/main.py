@@ -1,7 +1,9 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -10,11 +12,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import OperationalError
 
+from app.activity import activity_calendar
 from app.api.accounts import Current, current_user, find_user, profile, router
 from app.api.boards import router as board_router
 from app.api.directory import router as directory_router
+from app.api.directory import user_zone
 from app.api.tasks import Filters
 from app.api.tasks import router as task_router
+from app.board_schemas import default_columns
 from app.config import Settings
 from app.db.accounts import SqlAccounts
 from app.db.boards import BoardNotFound, BoardStore
@@ -27,10 +32,16 @@ from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
 from app.services.ports import FileStorage, LoginTaken, StorageError, Unauthorized
 from app.storage.local import LocalStorage
-from app.task_schemas import LINK_KINDS, STATUSES, Identifier
+from app.task_schemas import LINK_KINDS, STATUSES, TASK_TYPES, Identifier
 
 WEB = Path(__file__).parent / "web"
 templates = Jinja2Templates(directory=WEB.parent / "templates")
+templates.env.globals["task_types"] = TASK_TYPES
+templates.env.globals["assets"] = {
+    path.name: f"/static/{path.name}?v={path.stat().st_mtime_ns}"
+    for path in WEB.iterdir()
+    if path.is_file()
+}
 templates.env.filters["markdown"] = render_markdown
 logger = logging.getLogger(__name__)
 
@@ -123,18 +134,30 @@ def create_app(
         )
 
     @app.get("/boards/{board_id}", include_in_schema=False)
-    async def board_page(board_id: Identifier, request: Request, viewer: Current):
+    async def board_page(
+        board_id: Identifier,
+        request: Request,
+        viewer: Current,
+        view: Literal["all", "assignee"] = "all",
+    ):
         try:
             board = await app.state.boards.get(board_id)
         except BoardNotFound:
             board = None
         context = {"viewer": viewer.login, "board": board, "statuses": STATUSES}
+        if board:
+            context["grouped"] = view == "assignee"
+            context["rows"] = board.by_assignee() if view == "assignee" else []
+            context["layout"] = board.model_dump(
+                include={"columns": {"__all__": {"name", "statuses"}}}
+            )["columns"]
         if board and request.headers.get("X-Board-Content"):
             return templates.TemplateResponse(
                 request=request, name="board_content.html", context=context
             )
         if board:
             context["queues"] = await app.state.directory.queues()
+            context["default_columns"] = [c.model_dump() for c in default_columns()]
         return templates.TemplateResponse(
             request=request,
             name="board.html",
@@ -182,16 +205,27 @@ def create_app(
         )
 
     @app.get("/users/{login}", include_in_schema=False)
-    async def user_page(login: str, request: Request, viewer: Current):
+    async def user_page(
+        login: str, request: Request, viewer: Current, year: int | None = None
+    ):
         user = await find_user(request, viewer, login)
+        context = {
+            "viewer": viewer.login,
+            "user": profile(user) if user else None,
+            "owner": user is not None and user.id == viewer.id,
+        }
+        template = "index.html"
+        if user:
+            zone = user_zone(request.headers.get("X-Timezone", "UTC"))
+            stats = await app.state.tasks.profile_stats(user.id, zone)
+            context.update(activity_calendar(stats, datetime.now(zone).date(), year))
+            context["timezone"] = zone.key
+            if request.headers.get("X-Profile-Activity"):
+                template = "profile_stats.html"
         return templates.TemplateResponse(
             request=request,
-            name="index.html",
-            context={
-                "viewer": viewer.login,
-                "user": profile(user) if user else None,
-                "owner": user is not None and user.id == viewer.id,
-            },
+            name=template,
+            context=context,
             status_code=200 if user else 404,
         )
 

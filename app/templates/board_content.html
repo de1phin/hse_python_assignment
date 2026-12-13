@@ -1,8 +1,8 @@
 {% from "directory.html" import person %}
-{% from "task_fields.html" import status_input %}
-<div id="board-content" {% if board.refresh_after %}data-refresh="{{ board.refresh_after }}"{% endif %}>
-  <div class="columns" tabindex="0" aria-label="Задачи по статусам">
-    {% for column in board.columns %}
+{% from "task_fields.html" import status_input, assignees, type_label %}
+{% macro lanes(columns) %}
+  <div class="lanes">
+    {% for column in columns %}
     <section class="lane">
       <h2>{{ column.name }} <span class="count">{{ column.items|length }}</span></h2>
       {% for item in column.items %}
@@ -14,13 +14,29 @@
           <span class="ticket-key">{{ item.key }}</span>
           {{ status_input(item, statuses, on_board=true) }}
         </div>
+        {% if item.type != 'task' %}{{ type_label(item.type) }}{% endif %}
         <h3><a href="/tasks/{{ item.key }}">{{ item.title }}</a></h3>
-        {% if item.assignee %}{{ person(item.assignee) }}{% else %}<p>Не указан</p>{% endif %}
+        {{ assignees(item.assignees) }}
       </article>
       {% else %}
       <p class="no-tickets">Нет задач</p>
       {% endfor %}
     </section>
+    {% endfor %}
+  </div>
+{% endmacro %}
+<div id="board-content" data-layout='{{ layout|tojson }}' {% if board.refresh_after %}data-refresh="{{ board.refresh_after }}"{% endif %}>
+  <div class="columns" tabindex="0" aria-label="Задачи по статусам">
+    {% for assignee, columns in rows %}
+    <section class="assignee-row" data-assignee="{{ assignee.id if assignee else 'none' }}">
+      <div class="row-heading">
+        {% if assignee %}{{ person(assignee) }}{% else %}Без исполнителя{% endif %}
+        <span class="count">{{ columns|map(attribute='items')|map('length')|sum }}</span>
+      </div>
+      {{ lanes(columns) }}
+    </section>
+    {% else %}
+    {{ lanes(board.columns) }}
     {% endfor %}
   </div>
 </div>

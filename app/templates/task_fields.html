@@ -85,9 +85,41 @@
 </div>
 {% endmacro %}
 
-{% macro assignee_input(selected=none) %}
-  {{ picker('assignee', 'user-options', 'Исполнитель', 'Не указан', selected.login if selected else '') }}
+{% macro assignee_input(selected=[]) %}
+  <div>
+    {{ picker('assignee', 'user-options', 'Исполнители', 'Имя, фамилия или логин') }}
+    <div id="selected-assignees" data-ids="{{ selected|map(attribute='id')|list|tojson }}"></div>
+  </div>
 {% endmacro %}
+
+{% macro assignees(users) %}
+  {% from "directory.html" import person %}
+  <div class="assignees">
+    {% for user in (users[:2] if users|length > 3 else users) %}
+      {{ person(user) }}
+    {% else %}<p>Не указаны</p>{% endfor %}
+    {% if users|length > 3 %}
+      <details class="more-people">
+        <summary>Ещё {{ users|length - 2 }}</summary>
+        <div>{% for user in users[2:] %}{{ person(user) }}{% endfor %}</div>
+      </details>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro type_input(value='task') %}
+<label>Тип
+  <select name="type">
+    {% for code, label in task_types.items() %}
+    <option value="{{ code }}" {% if code == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro type_label(value) -%}
+<span class="task-type {{ value }}">{{ task_types[value] }}</span>
+{%- endmacro %}
 
 {% macro queue_input(selected=none, multiple=false) %}
   {% set label = 'Очереди' if multiple else 'Очередь' %}

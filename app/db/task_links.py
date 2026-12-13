@@ -63,7 +63,9 @@ async def change_link(
 ) -> bool:
     if source == target:
         raise InvalidLink("Нельзя связать задачу с самой собой.")
-    if not await db.scalar(select(Task.id).where(Task.id == target)):
+    if not await db.scalar(
+        select(Task.id).where(Task.id == target, Task.deleted_at.is_(None))
+    ):
         raise InvalidLink("Связанная задача не найдена.")
 
     # Храним направление от подзадачи к родителю и от блокирующей задачи к зависимой.

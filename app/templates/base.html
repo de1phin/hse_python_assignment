@@ -4,14 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Поток · {% block title %}{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="{{ assets['style.css'] }}">
+  <script src="{{ assets['app.js'] }}" defer></script>
+  {% if user and request.url.path.startswith('/users/') %}
+  <link rel="stylesheet" href="{{ assets['profile_stats.css'] }}">
+  <script src="{{ assets['profile_stats.js'] }}" defer></script>
+  {% endif %}
   {% if request.url.path.startswith(('/tasks', '/boards')) %}
   <link rel="stylesheet" href="/static/tasks.css">
   <script src="/static/picker.js" defer></script>
   {% endif %}
   {% if request.url.path.startswith('/boards') %}
   <link rel="stylesheet" href="/static/boards.css">
+  <script src="/static/board_columns.js" defer></script>
   <script src="/static/boards.js" defer></script>
   {% elif request.url.path.startswith('/tasks') %}
   <script src="/static/tasks.js" defer></script>

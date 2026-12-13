@@ -37,7 +37,7 @@ select {
 .tasks th:nth-child(3) { width: 23%; }
 .tasks th:last-child { width: 168px; }
 .task-link { display: block; text-decoration: none; color: inherit; font-weight: 600; overflow-wrap: anywhere; }
-.task-link span { display: block; font-size: 13px; margin-bottom: 3px; color: var(--blue); }
+.task-link > span { display: block; font-size: 13px; margin-bottom: 3px; color: var(--blue); }
 .task-link:hover { color: var(--blue); }
 .tasks .tags { margin-top: 7px; }
 .tasks .person { font-size: 14px; gap: 8px; }
@@ -101,7 +101,8 @@ input[type=date] { font-size: 14px; padding: 8px; }
 .signed-in main:has(#task) { margin-block: 28px; }
 #task { display: flex; flex-direction: column; gap: 20px; }
 .task-heading { gap: 14px; font-size: 14px; font-weight: 600; }
-#status { margin-left: auto; padding: 8px 14px; font-size: 14px; }
+.task-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#status { padding: 8px 14px; font-size: 14px; }
 select.status { appearance: none; field-sizing: content; border: none; text-align: center; }
 select.status:hover { filter: brightness(.96); }
 .task-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(255px, 28%); gap: 20px; align-items: start; }
@@ -224,6 +225,7 @@ select.status:hover { filter: brightness(.96); }
   .attributes dl { display: block; }
   .attributes dl > div:nth-child(2) { border-top: 1px solid #e7edf5; }
   .task-heading { gap: 8px; }
+  .task-actions { flex-basis: 100%; justify-content: space-between; }
   .task-heading .prefix { overflow-wrap: anywhere; }
   #discussion { padding: 15px; }
   .editable { margin-left: 29px; }
@@ -276,7 +278,7 @@ select.status:hover { filter: brightness(.96); }
   box-shadow: none;
 }
 .filter-panel .suggestions button { padding: 8px 9px; }
-#panel-status { width: min(210px, 100cqw); padding: 8px; }
+#panel-status, #panel-type { width: min(210px, 100cqw); padding: 8px; }
 .status-choice { display: flex; align-items: center; gap: 8px; padding: 6px; cursor: pointer; border-radius: 6px; }
 .status-choice:hover { background: #f4f7fc; }
 #panel-period { width: min(245px, 100cqw); }
@@ -296,3 +298,39 @@ select.status:hover { filter: brightness(.96); }
   .filter-toggle { justify-content: center; font-size: 12px; padding-inline: 3px; }
   .filter-toggle svg { display: none; }
 }
+
+.queue-and-type { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.queue-and-type select { height: 100%; }
+@media (max-width: 460px) {
+  .queue-and-type { grid-template-columns: minmax(0, 1fr); }
+}
+.task-type { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 550; color: #526782; }
+.task-type::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
+.task-type.bug { color: #b53349; }
+.task-type.research { color: #7542ba; }
+.task-type.incident { color: #a35308; }
+.task-link .task-type { margin-left: 7px; font-size: 12px; }
+.ticket .task-type { margin-top: 9px; font-size: 12px; }
+.ticket .task-type + h3 { margin-top: 4px; }
+#selected-assignees:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+#selected-assignees button, .more-people summary {
+  padding: 4px 8px;
+  background: #eaf1ff;
+  color: #2152ae;
+  font-size: 13px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+#selected-assignees button:hover, .more-people summary:hover { background: #dce9ff; }
+.assignees, .more-people > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.more-people { position: relative; }
+.more-people summary { width: fit-content; display: flex; align-items: center; gap: 8px; }
+.more-people summary::-webkit-details-marker { display: none; }
+.more-people summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.more-people[open] summary::after { transform: translateY(1px) rotate(225deg); }
+.more-people > div { margin-top: 6px; padding: 8px; background: #f4f7fc; border-radius: 10px; max-height: 205px; overflow-y: auto; }
+#delete-task { padding: 8px; display: flex; }
+#delete-task:hover { color: #b12838; background: #ffebed; }
+#delete-submit { background: #bb3245; }
+#delete-submit:hover { background: #a32537; }
+#delete-dialog p { overflow-wrap: anywhere; }
