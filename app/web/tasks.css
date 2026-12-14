@@ -334,3 +334,22 @@ select.status:hover { filter: brightness(.96); }
 #delete-submit { background: #bb3245; }
 #delete-submit:hover { background: #a32537; }
 #delete-dialog p { overflow-wrap: anywhere; }
+
+#recommend { display: flex; gap: 8px; align-items: center; justify-content: center; flex: none; min-height: 44px; margin-left: auto; }
+#recommend + #new-task { margin-left: 0; }
+#recommendations { width: min(560px, 100% - 32px); }
+#recommend-message { margin: 10px 0 18px; }
+#recommend-list { list-style: none; padding: 0; margin: 0 0 12px; }
+#recommend-list li + li { border-top: 1px solid var(--line); }
+#recommend-list a { display: block; padding: 12px; color: inherit; font-weight: 600; overflow-wrap: anywhere; border-radius: 9px; }
+#recommend-list a:hover { background: #f1f6ff; color: var(--blue); text-decoration: none; }
+#recommend-list span { font-size: 13px; color: var(--blue); margin-right: 9px; }
+#recommend-list small { margin-top: 5px; font-size: 13px; font-weight: 400; }
+#free-tasks { font-weight: 600; font-size: 14px; }
+@container (max-width: 720px) {
+  #recommend { margin-left: 0; }
+  #recommend, #recommend + #new-task { flex: 1; }
+}
+@container (max-width: 520px) {
+  #recommend, #recommend + #new-task { flex-basis: 100%; font-size: 13px; padding-inline: 8px; }
+}

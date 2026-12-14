@@ -1,3 +1,4 @@
+import asyncio
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
@@ -5,9 +6,16 @@ from fastapi import APIRouter, HTTPException, Request
 from app.api.accounts import Current, find_user
 from app.db.directory import QueueNameTaken
 from app.schemas import Profile, QueueCreate, QueueInfo
-from app.task_schemas import ProfileStats
+from app.services.recommendations import recommend
+from app.task_schemas import ProfileStats, Recommendations
 
 router = APIRouter(prefix="/api/v1")
+
+
+@router.get("/me/recommendations")
+async def recommendations(request: Request, viewer: Current) -> Recommendations:
+    tasks = await request.app.state.tasks.recommendation_tasks(viewer.id)
+    return await asyncio.to_thread(recommend, tasks)
 
 
 @router.get("/users")

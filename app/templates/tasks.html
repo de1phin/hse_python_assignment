@@ -20,6 +20,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
       <input type="search" id="task-search" value="{{ filters.q }}" placeholder="Поиск по названию или ключу" aria-label="Поиск по названию или ключу">
     </label>
+    <button id="recommend" type="button" class="secondary" aria-haspopup="dialog" aria-controls="recommendations">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4Z"/></svg>
+      Подобрать задачи
+    </button>
     <button id="new-task" class="primary" data-open="create-dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
       Создать задачу
@@ -84,6 +88,15 @@
   <p id="list-error" role="alert"></p>
   {% include "task_list.html" %}
 </section>
+<dialog id="recommendations" aria-labelledby="recommend-heading">
+  <div class="dialog-header">
+    <h2 id="recommend-heading">Вам может подойти</h2>
+    <button type="button" class="quiet" data-close aria-label="Закрыть">✕</button>
+  </div>
+  <p id="recommend-message" role="status"></p>
+  <ol id="recommend-list"></ol>
+  <a id="free-tasks" href="/tasks?assignee_id=none&amp;status=backlog&amp;status=todo" hidden>Все свободные задачи →</a>
+</dialog>
 {{ picker_sources(users, queues) }}
 {% if queues %}
 {% call editor('create', 'Новая задача', 'Создать') %}

@@ -11,7 +11,7 @@
   <script src="{{ assets['profile_stats.js'] }}" defer></script>
   {% endif %}
   {% if request.url.path.startswith(('/tasks', '/boards')) %}
-  <link rel="stylesheet" href="/static/tasks.css">
+  <link rel="stylesheet" href="{{ assets['tasks.css'] }}">
   <script src="/static/picker.js" defer></script>
   {% endif %}
   {% if request.url.path.startswith('/boards') %}
@@ -20,7 +20,7 @@
   <script src="/static/boards.js" defer></script>
   {% elif request.url.path.startswith('/tasks') %}
   <script src="/static/tasks.js" defer></script>
-  {% if request.url.path == '/tasks' %}<script src="/static/task_filters.js" defer></script>{% endif %}
+  {% if request.url.path == '/tasks' %}<script src="{{ assets['task_filters.js'] }}" defer></script>{% endif %}
   {% endif %}
 </head>
 <body{% if viewer %} class="signed-in"{% endif %}>

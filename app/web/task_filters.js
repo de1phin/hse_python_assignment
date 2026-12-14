@@ -227,3 +227,48 @@ function setupList() {
 }
 
 setupList();
+
+function setupRecommendations() {
+  const dialog = el("recommendations");
+  const list = el("recommend-list");
+  const message = el("recommend-message");
+  const free = el("free-tasks");
+  const button = el("recommend");
+
+  button.onclick = async () => {
+    button.disabled = true;
+    list.replaceChildren();
+    free.hidden = true;
+    message.textContent = "Подбираем задачи…";
+    dialog.showModal();
+    try {
+      const result = await api("/me/recommendations");
+      free.hidden = false;
+      if (!result.has_history) {
+        message.textContent = "Когда вы выполните первую задачу, здесь появятся похожие.";
+      } else if (!result.items.length) {
+        message.textContent = "Среди свободных задач пока нет похожих на ваши выполненные.";
+      } else {
+        message.textContent = "Свободные задачи из всех очередей, похожие на те, что вы уже выполнили.";
+      }
+      for (const task of result.items) {
+        const row = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "/tasks/" + task.key;
+        const key = document.createElement("span");
+        key.textContent = task.key;
+        const reasons = document.createElement("small");
+        reasons.textContent = "Совпадения · " + task.matched_words.join(", ");
+        link.append(key, task.title, reasons);
+        row.append(link);
+        list.append(row);
+      }
+    } catch {
+      message.textContent = "Не удалось подобрать задачи. Попробуйте ещё раз.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+setupRecommendations();

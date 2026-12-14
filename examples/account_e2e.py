@@ -1,4 +1,4 @@
-"""Запускайте на тестовом стенде. Скрипт создаёт аккаунт, очередь и задачу."""
+"""Запускайте на тестовом стенде. Скрипт создаёт аккаунт, очередь и задачи."""
 
 import secrets
 import string
@@ -64,6 +64,14 @@ with httpx.Client(base_url=url + "/api/v1/", timeout=15) as http:
     view = http.get(f"boards/{board['id']}").raise_for_status().json()
     assert view["columns"][1]["items"][0]["key"] == task["key"]
     assert "сменил статус на" in http.get(url + "/" + path).raise_for_status().text
+    http.patch(
+        path, json={"status": "done", "tags": ["test", prefix]}
+    ).raise_for_status()
+    candidate = {**data, "title": "Повторить проверку задач", "tags": ["test", prefix]}
+    other = http.post("tasks", json=candidate).raise_for_status().json()
+    picks = http.get("me/recommendations").raise_for_status().json()["items"]
+    assert picks[0]["key"] == other["key"] and prefix in picks[0]["matched_words"]
+    http.delete("tasks/" + other["key"]).raise_for_status()
     avatar = "users/" + credentials["login"] + "/avatar"
     assert http.get(avatar).raise_for_status().content == http.get("me/avatar").content
     http.delete("me/avatar").raise_for_status()

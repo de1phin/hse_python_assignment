@@ -9,6 +9,7 @@ from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 from app.db.directory import public_profile
 from app.db.models import Comment, Queue, Task, TaskAssignee, TaskLink, TaskTag, User
 from app.db.task_links import change_link, other_tasks, task_links
+from app.services.recommendations import TaskText
 from app.task_schemas import (
     TASK_TYPES,
     CommentInfo,
@@ -165,6 +166,39 @@ async def assignments(db: AsyncSession, ids: list[int]) -> list[TaskAssignee]:
 class TaskStore:
     def __init__(self, engine: AsyncEngine):
         self.sessions = async_sessionmaker(engine)
+
+    async def recommendation_tasks(self, user_id: int) -> list[TaskText]:
+        completed = (Task.status == "done") & Task.assignments.any(
+            TaskAssignee.user_id == user_id
+        )
+        available = Task.status.in_(("backlog", "todo")) & ~Task.assignments.any()
+        query = (
+            select(
+                Task.id,
+                Queue.name,
+                Task.number,
+                Task.title,
+                Task.description,
+                func.group_concat(TaskTag.tag, " ").label("tags"),
+                Task.status,
+            )
+            .join(Task.queue)
+            .outerjoin(Task.tags)
+            .where(Task.deleted_at.is_(None), completed | available)
+            .group_by(Task.id)
+        )
+        async with self.sessions() as db:
+            return [
+                TaskText(
+                    id=row.id,
+                    key=f"{row.name}-{row.number}",
+                    title=row.title,
+                    description=row.description,
+                    tags=row.tags or "",
+                    completed=row.status == "done",
+                )
+                for row in await db.execute(query)
+            ]
 
     async def profile_stats(self, user_id: int, zone: ZoneInfo) -> ProfileStats:
         query = (

@@ -137,6 +137,15 @@ class TaskRef(BaseModel):
     title: str
 
 
+class Recommendation(TaskRef):
+    matched_words: list[str]
+
+
+class Recommendations(BaseModel):
+    has_history: bool
+    items: list[Recommendation]
+
+
 class LinkInfo(TaskRef):
     kind: LinkKind
 
