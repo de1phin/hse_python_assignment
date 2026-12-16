@@ -12,14 +12,15 @@
   {% endif %}
   {% if request.url.path.startswith(('/tasks', '/boards')) %}
   <link rel="stylesheet" href="{{ assets['tasks.css'] }}">
+  <script src="{{ assets['live.js'] }}" defer></script>
   <script src="/static/picker.js" defer></script>
   {% endif %}
   {% if request.url.path.startswith('/boards') %}
   <link rel="stylesheet" href="/static/boards.css">
   <script src="/static/board_columns.js" defer></script>
-  <script src="/static/boards.js" defer></script>
+  <script src="{{ assets['boards.js'] }}" defer></script>
   {% elif request.url.path.startswith('/tasks') %}
-  <script src="/static/tasks.js" defer></script>
+  <script src="{{ assets['tasks.js'] }}" defer></script>
   {% if request.url.path == '/tasks' %}<script src="{{ assets['task_filters.js'] }}" defer></script>{% endif %}
   {% endif %}
 </head>

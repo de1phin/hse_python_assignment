@@ -5,7 +5,7 @@
 {% if not board %}
 <h1>Доска не найдена</h1>
 {% else %}
-<section class="board-view">
+<section class="board-view" data-id="{{ board.id }}">
   <div class="board-heading">
     <h1>{{ board.name }}</h1>
     <nav class="view-switch" aria-label="Вид доски">

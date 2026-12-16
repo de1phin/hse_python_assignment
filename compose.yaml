@@ -1,9 +1,15 @@
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
   app:
+    depends_on:
+      - redis
     build: .
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      REDIS_URL: redis://redis:6379/0
       DATABASE_PATH: /data/db/app.sqlite3
       MEDIA_ROOT: /data/media
       COOKIE_SECURE: ${COOKIE_SECURE:-false}

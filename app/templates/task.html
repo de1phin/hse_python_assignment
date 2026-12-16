@@ -8,7 +8,7 @@
 <h1>Задача не найдена</h1>
 <a href="/tasks">К списку задач</a>
 {% else %}
-<div id="task" data-key="{{ task.key }}">
+<div id="task" data-id="{{ task.id }}" data-updated="{{ task.updated_at.isoformat() }}" data-key="{{ task.key }}">
   <div class="task-heading">
     <a href="/tasks" id="back">← Задачи</a>
     <span class="prefix">{{ task.key }}</span>

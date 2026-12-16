@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request
 
 from app.api.accounts import Current
+from app.api.events import notify
 from app.board_schemas import BoardCreate, BoardFilters, BoardInfo, BoardView
 from app.task_schemas import Identifier
 
@@ -16,7 +17,9 @@ async def list_boards(request: Request, viewer: Current) -> list[BoardInfo]:
 async def create_board(
     data: BoardCreate, request: Request, viewer: Current
 ) -> BoardInfo:
-    return await request.app.state.boards.create(data, viewer.id)
+    board = await request.app.state.boards.create(data, viewer.id)
+    await notify(request, "board", board.id)
+    return board
 
 
 @router.get("/{board_id}")
@@ -30,4 +33,6 @@ async def get_board(
 async def edit_board(
     board_id: Identifier, data: BoardFilters, request: Request, viewer: Current
 ) -> BoardInfo:
-    return await request.app.state.boards.edit(board_id, data)
+    board = await request.app.state.boards.edit(board_id, data)
+    await notify(request, "board", board.id)
+    return board

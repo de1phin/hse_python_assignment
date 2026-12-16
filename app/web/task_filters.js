@@ -72,6 +72,12 @@ function setupList() {
   };
   let timer, controller;
 
+  watchChanges(change => change.kind === "task", () => {
+    clearTimeout(timer);
+    controller?.abort();
+    return loadResults();
+  });
+
   async function loadResults() {
     const url = "/tasks" + (params.size ? "?" + params : "");
     controller = new AbortController();

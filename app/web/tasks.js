@@ -136,10 +136,38 @@ async function saveTaskLink(id, kind) {
   await refreshTask();
 }
 
-async function refreshTask(commentId) {
+let taskRevision = 0;
+
+function editingTask() {
+  return document.querySelector("#task dialog[open], #task button:disabled, #task select:disabled");
+}
+
+async function refreshTask(commentId, live = false) {
+  if (el("task").dataset.deleted) return;
+  const revision = ++taskRevision;
   const response = await fetch(location.href);
-  if (!response.ok || response.redirected) return location.reload();
+  if (response.redirected) return location.replace("/");
+  if (!response.ok && response.status !== 404) throw new Error("Не удалось обновить задачу.");
   const html = new DOMParser().parseFromString(await response.text(), "text/html");
+  if (revision !== taskRevision) return;
+  if (live && editingTask()) return updateOpenTask();
+  const task = el("task");
+  if (response.status === 404) {
+    task.querySelector("dialog[open]")?.close();
+    const banner = document.createElement("p");
+    banner.setAttribute("role", "alert");
+    banner.textContent = "Задача удалена. Черновики комментариев можно скопировать.";
+    task.prepend(banner);
+    for (const field of task.querySelectorAll("button, select")) field.disabled = true;
+    task.dataset.deleted = "true";
+    return;
+  }
+  const next = html.getElementById("task");
+  if (live && task.dataset.updated === next.dataset.updated &&
+      el("task-links").isEqualNode(html.getElementById("task-links"))) return;
+  const focused = document.activeElement;
+  const cursor = focused.matches("textarea") && focused.form ?
+    [focused.form.id, focused.selectionStart, focused.selectionEnd, focused.scrollTop] : null;
   const draft = el("comment-form").elements.body.value;
   for (const form of document.querySelectorAll(".comment-editor:not([hidden])")) {
     if (form.dataset.id === String(commentId)) continue;
@@ -150,11 +178,21 @@ async function refreshTask(commentId) {
     }
   }
   const scroll = el("discussion").scrollTop;
-  el("task").replaceWith(html.getElementById("task"));
+  task.querySelector("dialog[open]")?.close();
+  task.replaceWith(next);
   el("comment-form").elements.body.value = draft;
   setupTask();
   setupDialogs();
   localTimes();
+  if (cursor) {
+    const [id, start, end, top] = cursor;
+    const field = el(id)?.elements.body;
+    if (field && !field.form.hidden) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(start, end);
+      field.scrollTop = top;
+    }
+  }
   el("discussion").scrollTop = scroll;
   if (commentId) el("comment-" + commentId).scrollIntoView({ block: "nearest" });
 }
@@ -241,4 +279,24 @@ function setupComment(form) {
 
 localTimes();
 setupDialogs();
-if (el("task")) setupTask();
+
+async function updateOpenTask() {
+  // Дожидаемся закрытия редактора и завершения сохранения.
+  while (!el("task").dataset.deleted && editingTask()) {
+    const dialog = document.querySelector("#task dialog[open]");
+    if (dialog) {
+      await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+  await refreshTask(null, true);
+}
+
+if (el("task")) {
+  setupTask();
+  const taskId = Number(el("task").dataset.id);
+  watchChanges(change => change.kind === "task" && change.ids.some(id =>
+    id === taskId || document.querySelector('#task-links select[data-id="' + id + '"]')),
+    updateOpenTask);
+}

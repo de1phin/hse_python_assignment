@@ -94,11 +94,22 @@ function setupBoardForm() {
   };
 }
 
-if (el("board-dialog")) setupBoardForm();
+if (el("board-dialog")) {
+  setupBoardForm();
+  watchChanges(change => change.kind === "board", async () => {
+    const response = await fetch(location.href);
+    if (response.redirected) return location.replace("/");
+    if (!response.ok) throw new Error();
+    const html = new DOMParser().parseFromString(await response.text(), "text/html");
+    document.querySelector(".listing").replaceWith(html.querySelector(".listing"));
+    setupSearch();
+  });
+}
 
 function setupBoard(view) {
   const feedback = el("board-feedback");
-  const dialog = el("filter-dialog");
+  let dialog = el("filter-dialog");
+  let settingsChanged = false;
   let archiveTimer, revision = 0;
 
   function scheduleArchive() {
@@ -107,18 +118,30 @@ function setupBoard(view) {
     if (seconds) archiveTimer = setTimeout(refresh, Math.min(seconds * 1000, 2147483647));
   }
 
-  async function refresh(key, assignee) {
+  async function refresh(key, assignee, includeSettings = false) {
     const current = ++revision;
     try {
-      const response = await fetch(location.href, { headers: { "X-Board-Content": "1" } });
+      const settings = includeSettings && !dialog.open;
+      const headers = settings ? {} : { "X-Board-Content": "1" };
+      const response = await fetch(location.href, { headers });
       if (response.redirected) return location.replace("/");
       if (!response.ok) throw new Error();
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (settings && !dialog.open) {
+        settingsChanged = false;
+        const updated = html.getElementById("filter-dialog");
+        dialog.replaceWith(updated);
+        dialog = updated;
+        bindSettings();
+      }
       if (current !== revision) return;
       const next = html.getElementById("board-content");
-      const left = view.querySelector(".columns").scrollLeft;
-      el("board-content").replaceWith(next);
-      next.querySelector(".columns").scrollLeft = left;
+      const content = el("board-content");
+      if (key || !content.isEqualNode(next)) {
+        const left = content.querySelector(".columns").scrollLeft;
+        content.replaceWith(next);
+        next.querySelector(".columns").scrollLeft = left;
+      }
       scheduleArchive();
       if (key && !dialog.open) {
         const row = assignee && next.querySelector('[data-assignee="' + assignee + '"]');
@@ -139,7 +162,7 @@ function setupBoard(view) {
       retry.textContent = "Повторить";
       retry.onclick = () => {
         feedback.textContent = "";
-        refresh(key, assignee);
+        refresh(key, assignee, includeSettings);
       };
       feedback.append(retry);
     }
@@ -169,11 +192,20 @@ function setupBoard(view) {
     }
   };
 
-  setupBoardFilters(dialog, refresh);
+  function bindSettings() {
+    setupBoardFilters(dialog, refresh);
+    dialog.onclose = () => {
+      if (settingsChanged) refresh(null, null, true);
+    };
+  }
+
+  bindSettings();
   scheduleArchive();
-  window.addEventListener("pageshow", event => {
-    if (event.persisted) refresh();
-  });
+  watchChanges(change => change.kind === "task" || change.ids.includes(Number(view.dataset.id)),
+    full => {
+      if (full) settingsChanged = true;
+      return refresh(null, null, full);
+    });
 }
 
 function setupBoardFilters(dialog, refresh) {

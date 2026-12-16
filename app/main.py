@@ -17,6 +17,7 @@ from app.api.accounts import Current, current_user, find_user, profile, router
 from app.api.boards import router as board_router
 from app.api.directory import router as directory_router
 from app.api.directory import user_zone
+from app.api.events import router as event_router
 from app.api.tasks import Filters
 from app.api.tasks import router as task_router
 from app.board_schemas import default_columns
@@ -27,6 +28,7 @@ from app.db.database import connect, migrate
 from app.db.directory import Directory
 from app.db.task_links import InvalidLink
 from app.db.tasks import InvalidReference, TaskNotFound, TaskStore
+from app.events import Events
 from app.markdown import render_markdown
 from app.services.accounts import AccountService
 from app.services.avatars import AvatarService, InvalidImage
@@ -73,9 +75,11 @@ def create_app(
         app.state.boards = BoardStore(engine)
         app.state.auth = AccountService(accounts)
         app.state.avatars = AvatarService(accounts, files)
+        app.state.events = Events(settings.redis_url)
         worker = asyncio.create_task(cleanup_loop(app.state.avatars))
         try:
-            yield
+            async with app.state.events.run():
+                yield
         finally:
             worker.cancel()
             with suppress(asyncio.CancelledError):
@@ -87,6 +91,7 @@ def create_app(
     app.include_router(directory_router)
     app.include_router(task_router)
     app.include_router(board_router)
+    app.include_router(event_router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 
     @app.get("/", include_in_schema=False)

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.accounts import Current
+from app.api.events import notify
 from app.db.tasks import CommentNotEditable, CommentNotFound
 from app.task_schemas import (
     CommentBody,
@@ -28,7 +29,9 @@ async def list_tasks(request: Request, viewer: Current, filters: Filters) -> Tas
 
 @router.post("", status_code=201)
 async def create_task(data: TaskCreate, request: Request, viewer: Current) -> TaskInfo:
-    return await request.app.state.tasks.create(data, viewer.id)
+    task = await request.app.state.tasks.create(data, viewer.id)
+    await notify(request, "task", task.id)
+    return task
 
 
 @router.get("/{ref}")
@@ -40,12 +43,15 @@ async def get_task(ref: str, request: Request, viewer: Current) -> TaskInfo:
 async def edit_task(
     ref: str, data: TaskEdit, request: Request, viewer: Current
 ) -> TaskInfo:
-    return await request.app.state.tasks.edit(ref, data, viewer.id)
+    task = await request.app.state.tasks.edit(ref, data, viewer.id)
+    await notify(request, "task", task.id)
+    return task
 
 
 @router.delete("/{ref}", status_code=204)
 async def delete_task(ref: str, request: Request, viewer: Current) -> None:
-    await request.app.state.tasks.delete(ref)
+    task_id = await request.app.state.tasks.delete(ref)
+    await notify(request, "task", task_id)
 
 
 @router.get("/{ref}/link-options")
@@ -59,14 +65,18 @@ async def link_options(
 async def set_link(
     ref: str, other_id: Identifier, data: LinkInput, request: Request, viewer: Current
 ) -> None:
-    await request.app.state.tasks.set_link(ref, other_id, data.kind)
+    task_id = await request.app.state.tasks.set_link(ref, other_id, data.kind)
+    if task_id is not None:
+        await notify(request, "task", task_id, other_id)
 
 
 @router.delete("/{ref}/links/{other_id}", status_code=204)
 async def remove_link(
     ref: str, other_id: Identifier, request: Request, viewer: Current
 ) -> None:
-    await request.app.state.tasks.set_link(ref, other_id, None)
+    task_id = await request.app.state.tasks.set_link(ref, other_id, None)
+    if task_id is not None:
+        await notify(request, "task", task_id, other_id)
 
 
 @router.get("/{ref}/comments")
@@ -82,7 +92,9 @@ async def list_comments(
 async def comment(
     ref: str, data: CommentBody, request: Request, viewer: Current
 ) -> CommentInfo:
-    return await request.app.state.tasks.comment(ref, data.body, viewer.id)
+    task_id, result = await request.app.state.tasks.comment(ref, data.body, viewer.id)
+    await notify(request, "task", task_id)
+    return result
 
 
 @router.patch("/{ref}/comments/{comment_id}")
@@ -94,10 +106,12 @@ async def edit_comment(
     viewer: Current,
 ) -> CommentInfo:
     try:
-        return await request.app.state.tasks.edit_comment(
+        task_id, result = await request.app.state.tasks.edit_comment(
             ref, comment_id, data.body, viewer.id
         )
     except CommentNotFound as exc:
         raise HTTPException(404, "Комментарий не найден.") from exc
     except CommentNotEditable as exc:
         raise HTTPException(403, "Этот комментарий нельзя изменить.") from exc
+    await notify(request, "task", task_id)
+    return result

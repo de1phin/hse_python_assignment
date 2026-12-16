@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from starlette.requests import HTTPConnection
 
 from app.schemas import Credentials, PasswordChange, Profile, ProfileUpdate
 from app.services.accounts import SESSION_SECONDS, WrongPassword
@@ -24,11 +25,11 @@ def profile(account: Account) -> Profile:
     )
 
 
-def token(request: Request) -> str:
+def token(request: HTTPConnection) -> str:
     return request.cookies.get(COOKIE, "")
 
 
-async def current_user(request: Request) -> Account:
+async def current_user(request: HTTPConnection) -> Account:
     if not token(request):
         raise Unauthorized
     digest = session_digest(token(request))

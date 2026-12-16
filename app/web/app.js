@@ -5,6 +5,7 @@ const values = form => Object.fromEntries(new FormData(form));
 
 async function api(path, method = "GET", data) {
   const headers = {};
+  if (method !== "GET" && typeof tabId !== "undefined") headers["X-Tab-Id"] = tabId;
   let body;
   if (data instanceof File) {
     body = data;

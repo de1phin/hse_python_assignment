@@ -269,7 +269,9 @@ class TaskStore:
                 for row_id, key, title in await db.execute(query)
             ]
 
-    async def set_link(self, ref: str, other_id: int, kind: LinkKind | None) -> None:
+    async def set_link(
+        self, ref: str, other_id: int, kind: LinkKind | None
+    ) -> int | None:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task_id = await find_task_id(db, ref)
@@ -279,6 +281,8 @@ class TaskStore:
                     .where(Task.id.in_([task_id, other_id]))
                     .values(updated_at=utc_naive(datetime.now(UTC)))
                 )
+                return task_id
+            return None
 
     async def create(self, data: TaskCreate, author_id: int) -> TaskInfo:
         async with self.sessions.begin() as db:
@@ -350,7 +354,7 @@ class TaskStore:
                 task = await find_task(db, ref)
             return await details(db, task)
 
-    async def delete(self, ref: str) -> None:
+    async def delete(self, ref: str) -> int:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task_id = await find_task_id(db, ref)
@@ -371,6 +375,7 @@ class TaskStore:
                     or_(TaskLink.source_id == task_id, TaskLink.target_id == task_id)
                 )
             )
+            return task_id
 
     async def comments(self, task_id: int) -> list[CommentInfo]:
         query = (
@@ -382,7 +387,9 @@ class TaskStore:
         async with self.sessions() as db:
             return [comment_info(row) for row in await db.scalars(query)]
 
-    async def comment(self, ref: str, body: str, author_id: int) -> CommentInfo:
+    async def comment(
+        self, ref: str, body: str, author_id: int
+    ) -> tuple[int, CommentInfo]:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
@@ -397,11 +404,11 @@ class TaskStore:
             )
             db.add(row)
             await db.flush()
-            return comment_info(row)
+            return task.id, comment_info(row)
 
     async def edit_comment(
         self, ref: str, comment_id: int, body: str, actor_id: int
-    ) -> CommentInfo:
+    ) -> tuple[int, CommentInfo]:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
@@ -417,4 +424,4 @@ class TaskStore:
             if row.body != body:
                 row.body = body
                 task.updated_at = utc_naive(datetime.now(UTC))
-            return comment_info(row)
+            return task.id, comment_info(row)
