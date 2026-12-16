@@ -115,7 +115,8 @@ function setupBoard(view) {
   function scheduleArchive() {
     clearTimeout(archiveTimer);
     const seconds = Number(el("board-content").dataset.refresh);
-    if (seconds) archiveTimer = setTimeout(refresh, Math.min(seconds * 1000, 2147483647));
+    // Запасное обновление, если событие от сервера не дошло.
+    if (seconds) archiveTimer = setTimeout(refresh, Math.min((seconds + 5) * 1000, 2147483647));
   }
 
   async function refresh(key, assignee, includeSettings = false) {
@@ -201,7 +202,7 @@ function setupBoard(view) {
 
   bindSettings();
   scheduleArchive();
-  watchChanges(change => change.kind === "task" || change.ids.includes(Number(view.dataset.id)),
+  watchChanges(change => change.kind === "task" || change.ids?.includes(Number(view.dataset.id)),
     full => {
       if (full) settingsChanged = true;
       return refresh(null, null, full);

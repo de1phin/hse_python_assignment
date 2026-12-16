@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.accounts import Current
-from app.api.events import notify
+from app.api.events import notify, notify_inbox
 from app.db.tasks import CommentNotEditable, CommentNotFound
 from app.task_schemas import (
     CommentBody,
@@ -29,8 +29,9 @@ async def list_tasks(request: Request, viewer: Current, filters: Filters) -> Tas
 
 @router.post("", status_code=201)
 async def create_task(data: TaskCreate, request: Request, viewer: Current) -> TaskInfo:
-    task = await request.app.state.tasks.create(data, viewer.id)
+    task, recipients = await request.app.state.tasks.create(data, viewer.id)
     await notify(request, "task", task.id)
+    await notify_inbox(request, recipients)
     return task
 
 
@@ -43,15 +44,20 @@ async def get_task(ref: str, request: Request, viewer: Current) -> TaskInfo:
 async def edit_task(
     ref: str, data: TaskEdit, request: Request, viewer: Current
 ) -> TaskInfo:
-    task = await request.app.state.tasks.edit(ref, data, viewer.id)
+    task, recipients = await request.app.state.tasks.edit(ref, data, viewer.id)
+    if data.model_fields_set & {"status", "tags"}:
+        request.app.state.events.archive_changed.set()
     await notify(request, "task", task.id)
+    await notify_inbox(request, recipients)
     return task
 
 
 @router.delete("/{ref}", status_code=204)
 async def delete_task(ref: str, request: Request, viewer: Current) -> None:
-    task_id = await request.app.state.tasks.delete(ref)
+    task_id, recipients = await request.app.state.tasks.delete(ref)
+    request.app.state.events.archive_changed.set()
     await notify(request, "task", task_id)
+    await notify_inbox(request, recipients)
 
 
 @router.get("/{ref}/link-options")
@@ -92,8 +98,11 @@ async def list_comments(
 async def comment(
     ref: str, data: CommentBody, request: Request, viewer: Current
 ) -> CommentInfo:
-    task_id, result = await request.app.state.tasks.comment(ref, data.body, viewer.id)
+    task_id, result, recipients = await request.app.state.tasks.comment(
+        ref, data.body, viewer.id
+    )
     await notify(request, "task", task_id)
+    await notify_inbox(request, recipients)
     return result
 
 

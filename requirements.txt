@@ -1,5 +1,6 @@
 fastapi>=0.121,<1
 pydantic>=2.11,<3
+anyio>=4,<5
 uvicorn>=0.35,<1
 sqlalchemy[asyncio]>=2.0.40,<2.1
 aiosqlite>=0.21,<1

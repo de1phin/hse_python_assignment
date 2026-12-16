@@ -6,13 +6,17 @@
   <title>Поток · {% block title %}{% endblock %}</title>
   <link rel="stylesheet" href="{{ assets['style.css'] }}">
   <script src="{{ assets['app.js'] }}" defer></script>
+  {% if viewer %}
+  <script src="{{ assets['live.js'] }}" defer></script>
+  <script src="{{ assets['notifications.js'] }}" defer></script>
+  <link rel="stylesheet" href="{{ assets['notifications.css'] }}">
+  {% endif %}
   {% if user and request.url.path.startswith('/users/') %}
   <link rel="stylesheet" href="{{ assets['profile_stats.css'] }}">
   <script src="{{ assets['profile_stats.js'] }}" defer></script>
   {% endif %}
   {% if request.url.path.startswith(('/tasks', '/boards')) %}
   <link rel="stylesheet" href="{{ assets['tasks.css'] }}">
-  <script src="{{ assets['live.js'] }}" defer></script>
   <script src="/static/picker.js" defer></script>
   {% endif %}
   {% if request.url.path.startswith('/boards') %}
@@ -30,12 +34,19 @@
       <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Поток</div>
       {% if viewer %}
       <nav class="account-nav" aria-label="Аккаунт">
+        <button id="bell" aria-label="Уведомления" aria-controls="inbox" aria-expanded="false" title="Уведомления">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9ZM10 20a2.5 2.5 0 0 0 4 0"/>
+          </svg>
+          <span id="unread-count" hidden></span>
+        </button>
         {% if not owner %}<a href="/users/{{ viewer }}">Мой профиль</a>{% endif %}
         <button id="logout" class="quiet">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m5-13 5 5-5 5m5-5H9"/></svg>
           Выйти
         </button>
       </nav>
+      {% include "notifications.html" %}
       {% endif %}
     </div>
   </header>

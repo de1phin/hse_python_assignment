@@ -1,6 +1,7 @@
 import asyncio
 from typing import Literal
 
+from anyio import CancelScope
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 
 from app.api.accounts import current_user
@@ -17,7 +18,16 @@ async def notify(request: Request, kind: Literal["task", "board"], *ids: int) ->
     )
 
 
-async def send_changes(socket: WebSocket, queue: asyncio.Queue[Change]) -> None:
+async def notify_inbox(request: Request, recipients: set[int]) -> None:
+    if recipients:
+        await request.app.state.events.publish(
+            Change(kind="inbox", ids=sorted(recipients))
+        )
+
+
+async def send_changes(
+    socket: WebSocket, queue: asyncio.Queue[Change], user_id: int
+) -> None:
     await socket.send_json({"kind": "sync"})
     loop = asyncio.get_running_loop()
     check = loop.time() + 30
@@ -30,7 +40,11 @@ async def send_changes(socket: WebSocket, queue: asyncio.Queue[Change]) -> None:
                 change = await queue.get()
         except TimeoutError:
             continue
-        await socket.send_json(change.model_dump())
+        if change.kind == "inbox":
+            if user_id in change.ids:
+                await socket.send_json({"kind": "inbox"})
+        else:
+            await socket.send_json(change.model_dump())
 
 
 @router.websocket("/api/v1/events")
@@ -40,10 +54,10 @@ async def events(socket: WebSocket):
     if origin and origin != f"{scheme}://{socket.url.netloc}":
         return await socket.close(code=1008)
     try:
-        await current_user(socket)
+        viewer = await current_user(socket)
         with socket.app.state.events.subscribe() as queue:
             await socket.accept()
-            sender = asyncio.create_task(send_changes(socket, queue))
+            sender = asyncio.create_task(send_changes(socket, queue, viewer.id))
             receiver = asyncio.create_task(socket.receive())
             try:
                 await asyncio.wait(
@@ -56,7 +70,9 @@ async def events(socket: WebSocket):
             finally:
                 sender.cancel()
                 receiver.cancel()
-                await asyncio.gather(sender, receiver, return_exceptions=True)
+                # Даём обеим корутинам завершиться при закрытии соединения.
+                with CancelScope(shield=True):
+                    await asyncio.gather(sender, receiver, return_exceptions=True)
     except Unauthorized:
         await socket.close(code=4401)
     except WebSocketDisconnect:

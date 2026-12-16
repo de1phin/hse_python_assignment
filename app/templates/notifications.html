@@ -1,0 +1,25 @@
+<section id="inbox" aria-labelledby="inbox-heading" hidden>
+  <div class="inbox-heading">
+    <h2 id="inbox-heading">Уведомления</h2>
+    <button id="read-all" class="link" hidden>Прочитать все</button>
+  </div>
+  <p id="inbox-error" role="alert"></p>
+  <div id="inbox-scroll">
+    <p id="inbox-empty">Загрузка…</p>
+    <ul id="inbox-list"></ul>
+    <button id="inbox-more" class="link" hidden>Показать ещё</button>
+  </div>
+</section>
+<template id="inbox-item">
+  <li>
+    <a class="mini-avatar"><span></span></a>
+    <div class="inbox-text">
+      <div><a class="inbox-actor"></a> <span class="inbox-event"></span></div>
+      <a class="inbox-task"><b></b> <span></span></a>
+      <time></time>
+    </div>
+    <button class="read-one" title="Отметить прочитанным" aria-label="Отметить прочитанным">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+    </button>
+  </li>
+</template>

@@ -12,7 +12,7 @@ CHANNEL = "potok:changes"
 
 
 class Change(BaseModel):
-    kind: Literal["task", "board", "sync"]
+    kind: Literal["task", "board", "archive", "sync", "inbox"]
     ids: list[int] = []
     source: str = ""
 
@@ -20,6 +20,7 @@ class Change(BaseModel):
 class Events:
     def __init__(self, url: str | None):
         self.redis = Redis.from_url(url, socket_connect_timeout=1) if url else None
+        self.archive_changed = asyncio.Event()
         self.clients: set[asyncio.Queue[Change]] = set()
         self.connected = False
 
@@ -76,6 +77,7 @@ class Events:
                         if message["type"] == "subscribe":
                             # За время переподключения могли пропасть события.
                             self.connected = True
+                            self.archive_changed.set()
                             self._deliver(Change(kind="sync"))
                         elif message["type"] == "message":
                             try:

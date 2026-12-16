@@ -8,6 +8,7 @@ from sqlalchemy.orm import contains_eager, defer, joinedload, selectinload
 
 from app.db.directory import public_profile
 from app.db.models import Comment, Queue, Task, TaskAssignee, TaskLink, TaskTag, User
+from app.db.notifications import record, remove_notifications
 from app.db.task_links import change_link, other_tasks, task_links
 from app.services.recommendations import TaskText
 from app.task_schemas import (
@@ -284,7 +285,9 @@ class TaskStore:
                 return task_id
             return None
 
-    async def create(self, data: TaskCreate, author_id: int) -> TaskInfo:
+    async def create(
+        self, data: TaskCreate, author_id: int
+    ) -> tuple[TaskInfo, set[int]]:
         async with self.sessions.begin() as db:
             # Выдача номера и создание задачи откатываются вместе.
             number = await db.scalar(
@@ -313,14 +316,20 @@ class TaskStore:
             )
             db.add(task)
             await db.flush()
-            return await details(db, await find_task(db, str(task.id)))
+            task = await find_task(db, str(task.id))
+            recipients = record(db, task, author_id, "created")
+            return await details(db, task), recipients
 
-    async def edit(self, ref: str, data: TaskEdit, actor_id: int) -> TaskInfo:
+    async def edit(
+        self, ref: str, data: TaskEdit, actor_id: int
+    ) -> tuple[TaskInfo, set[int]]:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
             changes = data.model_dump(exclude_unset=True)
             previous_status = task.status
+            previous = {item.user_id for item in task.assignments}
+            recipients = set()
             changed = False
             if "assignee_ids" in changes:
                 ids = changes.pop("assignee_ids")
@@ -352,9 +361,11 @@ class TaskStore:
                 await db.flush()
                 db.expire(task)
                 task = await find_task(db, ref)
-            return await details(db, task)
+                kind = "status" if task.status != previous_status else "updated"
+                recipients = record(db, task, actor_id, kind, previous)
+            return await details(db, task), recipients
 
-    async def delete(self, ref: str) -> int:
+    async def delete(self, ref: str) -> tuple[int, set[int]]:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task_id = await find_task_id(db, ref)
@@ -375,7 +386,7 @@ class TaskStore:
                     or_(TaskLink.source_id == task_id, TaskLink.target_id == task_id)
                 )
             )
-            return task_id
+            return task_id, await remove_notifications(db, task_id)
 
     async def comments(self, task_id: int) -> list[CommentInfo]:
         query = (
@@ -389,7 +400,7 @@ class TaskStore:
 
     async def comment(
         self, ref: str, body: str, author_id: int
-    ) -> tuple[int, CommentInfo]:
+    ) -> tuple[int, CommentInfo, set[int]]:
         async with self.sessions.begin() as db:
             await db.execute(text("BEGIN IMMEDIATE"))
             task = await find_task(db, ref)
@@ -404,7 +415,8 @@ class TaskStore:
             )
             db.add(row)
             await db.flush()
-            return task.id, comment_info(row)
+            recipients = record(db, task, author_id, "comment", comment_id=row.id)
+            return task.id, comment_info(row), recipients
 
     async def edit_comment(
         self, ref: str, comment_id: int, body: str, actor_id: int

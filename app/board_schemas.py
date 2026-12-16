@@ -11,7 +11,7 @@ from pydantic import (
 from app.schemas import Input, Profile
 from app.task_schemas import (
     STATUSES,
-    Identifier,
+    JsonIdentifier,
     Status,
     Tag,
     TaskRef,
@@ -40,7 +40,7 @@ def default_columns() -> list[ColumnConfig]:
 
 
 class BoardFilters(Input):
-    queue_ids: list[Identifier] = Field(default_factory=list, max_length=3)
+    queue_ids: list[JsonIdentifier] = Field(default_factory=list, max_length=3)
     tags: list[Tag] = Field(default_factory=list, max_length=5)
     archive_days: int = Field(default=7, ge=0, le=2**31 - 1, strict=True)
     columns: list[ColumnConfig] = Field(

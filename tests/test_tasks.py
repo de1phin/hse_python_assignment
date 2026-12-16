@@ -346,3 +346,17 @@ def test_deleted_task_keeps_key_and_disappears_everywhere(client, web, settings)
     assert client.put(child + "/links/3", json={"kind": "parent"}).status_code == 422
     assert client.put(child + "/links/2", json={"kind": "parent"}).status_code == 204
     assert create(client, web)["key"] == "WEB-4"
+
+
+def test_strict_json_ids(client, web):
+    data = {"title": "Тест", "queue_id": web}
+    for value in (True, False, "1", 1.0, 0, -1, None, 2**63):
+        for invalid in ({"queue_id": value}, {"assignee_ids": [value]}):
+            assert client.post(TASKS, json=data | invalid).status_code == 422
+    task = create(client, web)
+    assert task["key"] == "WEB-1"
+    path = TASKS + "/" + task["key"]
+    for value in (True, "1", 1.0):
+        assert client.patch(path, json={"assignee_ids": [value]}).status_code == 422
+    assert client.get(path).json() == task
+    assert client.get(TASKS + f"?queue_id={web}").json()["total"] == 1

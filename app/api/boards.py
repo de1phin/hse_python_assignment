@@ -18,6 +18,7 @@ async def create_board(
     data: BoardCreate, request: Request, viewer: Current
 ) -> BoardInfo:
     board = await request.app.state.boards.create(data, viewer.id)
+    request.app.state.events.archive_changed.set()
     await notify(request, "board", board.id)
     return board
 
@@ -34,5 +35,6 @@ async def edit_board(
     board_id: Identifier, data: BoardFilters, request: Request, viewer: Current
 ) -> BoardInfo:
     board = await request.app.state.boards.edit(board_id, data)
+    request.app.state.events.archive_changed.set()
     await notify(request, "board", board.id)
     return board

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from math import ceil
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased, defer, joinedload, selectinload
 
@@ -43,6 +43,17 @@ def board_query():
         selectinload(Board.tags),
         selectinload(Board.columns).joinedload(BoardLane.statuses),
     )
+
+
+def visible_tasks(board: Board, now: datetime):
+    filters = TaskFilters(
+        queue_id=[q.id for q in board.queues], tag=[item.tag for item in board.tags]
+    )
+    yield from conditions(filters)
+    # Срок действует только на этой доске. Большие значения не помещаются в timedelta.
+    if board.archive_days < now.toordinal():
+        cutoff = now - timedelta(days=board.archive_days)
+        yield or_(Task.status.not_in(FINISHED), Task.status_changed_at > cutoff)
 
 
 def board_info(board: Board) -> BoardInfo:
@@ -131,11 +142,37 @@ class BoardStore:
             await apply_filters(db, board, data)
             return board_info(board)
 
+    async def archive_deadlines(
+        self, now: datetime, board_ids: set[int] | None = None
+    ) -> dict[int, float]:
+        query = (
+            select(Board)
+            .where(Board.archive_days > 0)
+            .options(
+                selectinload(Board.queues).load_only(Queue.id),
+                selectinload(Board.tags),
+            )
+        )
+        if board_ids is not None:
+            query = query.where(Board.id.in_(board_ids))
+        deadlines = {}
+        async with self.sessions() as db:
+            for board in await db.scalars(query):
+                first = await db.scalar(
+                    select(func.min(Task.status_changed_at)).where(
+                        Task.status.in_(FINISHED), *visible_tasks(board, utc_naive(now))
+                    )
+                )
+                if first is not None:
+                    start = first.replace(tzinfo=UTC).timestamp()
+                    deadlines[board.id] = start + board.archive_days * 86400
+        return deadlines
+
     async def get(self, board_id: int) -> BoardView:
         async with self.sessions() as db:
             board = await find_board(db, board_id)
             info = board_info(board)
-            filters = TaskFilters(queue_id=info.queue_ids, tag=info.tags)
+            now = utc_naive(datetime.now(UTC))
             parent = aliased(Task)
             parent_queue = aliased(Queue)
             query = (
@@ -148,15 +185,8 @@ class BoardStore:
                 .outerjoin(parent, parent.id == TaskLink.target_id)
                 .outerjoin(parent_queue, parent_queue.id == parent.queue_id)
                 .add_columns(parent.id, parent_queue.name, parent.number, parent.title)
-                .where(*conditions(filters))
+                .where(*visible_tasks(board, now))
             )
-            now = utc_naive(datetime.now(UTC))
-            # Архивация влияет только на выборку этой доски.
-            if board.archive_days < now.toordinal():
-                cutoff = now - timedelta(days=board.archive_days)
-                query = query.where(
-                    or_(Task.status.not_in(FINISHED), Task.status_changed_at > cutoff)
-                )
             columns = [BoardColumn(**c.model_dump()) for c in info.columns]
             by_status = {
                 status: column for column in columns for status in column.statuses

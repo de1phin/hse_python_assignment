@@ -330,3 +330,14 @@ def test_shared_task_in_each_assignee_row(client, web):
     assert body.count('class="status testing"') == 2
     assert "Без исполнителя" not in body
     assert len(client.get(TASKS + "/WEB-1/comments").json()) == 1
+
+
+def test_strict_queue_ids(client, web):
+    item = board(client)
+    path = f"{BOARDS}/{item['id']}"
+    for value in (True, False, "1", 1.0, 0, -1, None, 2**63):
+        data = {"queue_ids": [value]}
+        assert client.post(BOARDS, json={"name": "X", **data}).status_code == 422
+        assert client.patch(path, json=data).status_code == 422
+    assert client.get(BOARDS).json() == [item]
+    assert client.patch(path, json={"queue_ids": [web]}).json()["queue_ids"] == [web]

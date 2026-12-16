@@ -43,6 +43,7 @@ TASK_TYPES = {
 }
 
 Identifier = Annotated[int, Field(gt=0, le=2**63 - 1)]
+JsonIdentifier = Annotated[Identifier, Field(strict=True)]
 
 
 def check_text(value: str) -> str:
@@ -64,12 +65,12 @@ Tags = Annotated[list[Tag], AfterValidator(lambda tags: sorted(set(tags)))]
 
 
 AssigneeIds = Annotated[
-    list[Identifier], AfterValidator(lambda ids: list(dict.fromkeys(ids)))
+    list[JsonIdentifier], AfterValidator(lambda ids: list(dict.fromkeys(ids)))
 ]
 
 
 class TaskCreate(Input):
-    queue_id: Identifier
+    queue_id: JsonIdentifier
     title: Title
     description: Description = ""
     type: TaskType = "task"

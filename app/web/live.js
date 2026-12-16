@@ -5,8 +5,7 @@ const tabId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
   byte => byte.toString(16).padStart(2, "0")).join("");
 
 function watchChanges(matches, refresh) {
-  let socket, reconnect, timer, busy = false, pending = false, sync = false;
-  let delay = 500;
+  let timer, busy = false, pending = false, sync = false;
 
   function schedule() {
     if (!busy && !timer) timer = setTimeout(update, 80);
@@ -28,6 +27,20 @@ function watchChanges(matches, refresh) {
     }
   }
 
+  window.addEventListener("potok:change", ({ detail: change }) => {
+    if (change.kind !== "sync" && !matches(change)) return;
+    pending = true;
+    if (change.kind === "sync" || change.kind === "board") sync = true;
+    schedule();
+  });
+  window.addEventListener("pagehide", () => {
+    clearTimeout(timer);
+    timer = null;
+  });
+}
+
+function connectEvents() {
+  let socket, reconnect, delay = 500;
   function connect() {
     const url = new URL("/api/v1/events", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -35,10 +48,9 @@ function watchChanges(matches, refresh) {
     socket.onmessage = event => {
       delay = 500;
       const change = JSON.parse(event.data);
-      if (change.source === tabId || (change.kind !== "sync" && !matches(change))) return;
-      pending = true;
-      if (change.kind !== "task") sync = true;
-      schedule();
+      if (change.source !== tabId) {
+        window.dispatchEvent(new CustomEvent("potok:change", { detail: change }));
+      }
     };
     socket.onclose = event => {
       if (event.code === 4401) return location.replace("/");
@@ -49,8 +61,6 @@ function watchChanges(matches, refresh) {
 
   window.addEventListener("pagehide", () => {
     clearTimeout(reconnect);
-    clearTimeout(timer);
-    timer = null;
     socket.onclose = null;
     socket.close();
   });
@@ -59,3 +69,5 @@ function watchChanges(matches, refresh) {
   });
   connect();
 }
+
+document.addEventListener("DOMContentLoaded", connectEvents);
