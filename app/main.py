@@ -18,6 +18,7 @@ from app.api.boards import router as board_router
 from app.api.directory import router as directory_router
 from app.api.directory import user_zone
 from app.api.events import router as event_router
+from app.api.health import router as health_router
 from app.api.notifications import router as notification_router
 from app.api.tasks import Filters
 from app.api.tasks import router as task_router
@@ -70,6 +71,7 @@ def create_app(
         await asyncio.to_thread(migrate, settings.database_path)
         files = storage or LocalStorage(settings.media_root)
         engine = connect(settings.database_path)
+        app.state.engine = engine
         accounts = SqlAccounts(engine)
         app.state.secure_cookie = settings.secure_cookie
         app.state.accounts = accounts
@@ -99,6 +101,7 @@ def create_app(
     app.include_router(task_router)
     app.include_router(board_router)
     app.include_router(event_router)
+    app.include_router(health_router)
     app.include_router(notification_router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
 

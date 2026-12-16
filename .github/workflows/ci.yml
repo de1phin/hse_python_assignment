@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Проверка Compose и JavaScript
+        run: |
+          docker compose config --quiet
+          for file in app/web/*.js; do node --check "$file"; done
+
+      - name: Сборка и запуск приложения с Redis
+        run: docker compose up --build --wait --wait-timeout 90
+
+      - name: Проверка кода, pytest и сквозной тест
+        run: |
+          docker compose run --rm --no-deps -T -v "$PWD:/checks:ro" -w /checks app sh -ec '
+            python -m pip install --user --disable-pip-version-check -q -r requirements-dev.txt
+            python -m pip check
+            python -m ruff check --no-cache .
+            python -m ruff format --no-cache --check .
+            python -m pytest -q -p no:cacheprovider
+            python examples/account_e2e.py http://app:8000
+          '
+
+      - name: Диагностика при ошибке
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 100
+
+      - name: Очистка тестового окружения
+        if: always()
+        run: docker compose down --volumes --remove-orphans
